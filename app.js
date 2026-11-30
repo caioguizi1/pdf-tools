@@ -1,13 +1,10 @@
 'use strict';
 {
-const VERSAO = '4.0';
+const N = Nucleo;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const enc = new TextEncoder();
-const fmtSize = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
-const baseName = n => n.replace(/\.pdf$/i, '').replace(/\.[a-z0-9]{2,5}$/i, '');
-const cleanName = (v, def) => (v.trim() || def).replace(/[\\/:*?"<>|]/g, '-').replace(/\.pdf$/i, '');
-const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+const { fmtSize, baseName, cleanName, plural } = N;
 const icon = id => '<svg class="ic"><use href="#i-' + id + '"/></svg>';
 const store = {
   get(k, d){ try{ return localStorage.getItem(k) || d; }catch(e){ return d; } },
@@ -28,7 +25,10 @@ function applyLook(){
 if (mq.addEventListener) mq.addEventListener('change', applyLook); else if (mq.addListener) mq.addListener(applyLook);
 $$('[data-set]').forEach(seg => seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; store.set(seg.dataset.set, b.dataset.v); applyLook(); }));
 applyLook();
-$('#ver').textContent = 'Versão ' + VERSAO;
+$('#ver').textContent = 'Versão ' + N.VERSAO;
+{ const ul = $('#versoes'); N.VERSOES.forEach(x => { const li = document.createElement('div'); li.className = 'row plain';
+    li.innerHTML = '<span class="tx"><div class="tt"></div><div class="ds"></div></span>';
+    $('.tt', li).textContent = 'v' + x.v + (x.v === N.VERSAO ? ' · atual' : ''); $('.ds', li).textContent = x.data + ' · ' + x.nota; ul.appendChild(li); }); }
 
 /* opções segmentadas das ferramentas */
 const opts = {};
@@ -415,8 +415,6 @@ handlers.word = async files => {
   const l = $('#l-word'); l.innerHTML = ''; const row = fileRow(o.name, plural(o.pages, 'página', 'páginas') + ' · ' + fmtSize(o.file.size)); l.appendChild(row); firstThumb(row, o.bytes);
   $('#go-word').disabled = false; pickDone('word');
 };
-const xesc = s => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const runXML = (t, sz, b) => '<w:r><w:rPr>' + (b ? '<w:b/>' : '') + '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/></w:rPr><w:t xml:space="preserve">' + xesc(t) + '</w:t></w:r>';
 async function pageToParagraphs(page){
   await page.getOperatorList().catch(() => {});
   const tc = await page.getTextContent(), vp = page.getViewport({ scale: 1 }), fb = {};
@@ -424,51 +422,9 @@ async function pageToParagraphs(page){
     try{ const fo = page.commonObjs.get(fn); b = /bold|black|heavy|semibold|demi/i.test((fo && (fo.name || fo.loadedName)) || ''); }catch(e){}
     const st = tc.styles[fn]; if (!b && st && /bold/i.test(st.fontFamily || '')) b = true; return fb[fn] = b; };
   const items = tc.items.filter(it => it.str).map(it => ({ s: it.str, x: it.transform[4], y: it.transform[5], w: it.width, size: Math.hypot(it.transform[2], it.transform[3]) || 10, bold: isBold(it.fontName) }));
-  items.sort((a, b) => b.y - a.y || a.x - b.x);
-  const lines = [];
-  for (const it of items){ const L = lines[lines.length - 1];
-    if (L && Math.abs(L.y - it.y) < Math.max(L.size, it.size) * 0.45){ L.items.push(it); L.size = Math.max(L.size, it.size); }
-    else lines.push({ y: it.y, size: it.size, items: [it] }); }
-  let minX = Infinity, maxX = 0;
-  lines.forEach(L => { L.items.sort((a, b) => a.x - b.x); L.x0 = L.items[0].x; const z = L.items[L.items.length - 1]; L.x1 = z.x + z.w; minX = Math.min(minX, L.x0); maxX = Math.max(maxX, L.x1); });
-  const right = Math.max(maxX, vp.width - minX), paras = [];
-  lines.forEach((L, i) => {
-    const runs = []; let prev = null;
-    for (const it of L.items){ let s = it.s;
-      if (prev){ const gap = it.x - (prev.x + prev.w);
-        if (gap > it.size * 1.2) s = '\t' + s.replace(/^\s+/, '');
-        else if (gap > it.size * 0.18 && !/\s$/.test(prev.s) && !/^\s/.test(s)) s = ' ' + s; }
-      const sz = Math.max(12, Math.min(96, Math.round(it.size * 2))), r = runs[runs.length - 1];
-      if (r && r.sz === sz && r.bold === it.bold) r.t += s; else runs.push({ t: s, sz, bold: it.bold });
-      prev = it; }
-    const P = paras[paras.length - 1], PL = i ? lines[i - 1] : null, gapY = PL ? PL.y - L.y : 0;
-    const wrapped = PL && PL.x1 > right - (right - minX) * 0.12 && gapY < PL.size * 1.7 && Math.abs(PL.size - L.size) < 1 && !PL.items.some(x => /\t/.test(x.s));
-    if (P && wrapped){ const z = P.runs[P.runs.length - 1]; if (!/[\s-]$/.test(z.t)) z.t += ' '; P.runs.push(...runs); }
-    else paras.push({ runs, before: PL ? Math.max(0, Math.round((gapY - L.size * 1.25) * 20)) : 0, indent: Math.max(0, Math.round((L.x0 - minX) * 20)) });
-  });
-  return paras;
+  return N.paragraphsFromItems(items, vp.width);
 }
-const TABS = (() => { let t = ''; for (let i = 1; i <= 12; i++) t += '<w:tab w:val="left" w:pos="' + i * 900 + '"/>'; return '<w:tabs>' + t + '</w:tabs>'; })();
-function buildDocx(body, sect, images){
-  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
-  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const files = {
-    '[Content_Types].xml': enc.encode(X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'),
-    '_rels/.rels': enc.encode(X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
-    'word/styles.xml': enc.encode(X + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="22"/><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>'),
-    'word/document.xml': enc.encode(X + '<w:document ' + NS + '><w:body>' + body + sect + '</w:body></w:document>')
-  };
-  let rels = '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
-  images.forEach((img, i) => { files['word/media/p' + (i + 1) + '.jpeg'] = [img, { level: 0 }]; rels += '<Relationship Id="rIdI' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/p' + (i + 1) + '.jpeg"/>'; });
-  files['word/_rels/document.xml.rels'] = enc.encode(X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels + '</Relationships>');
-  return fflate.zipSync(files, { level: 6 });
-}
-const sectXML = (wPt, hPt, m) => { const w = Math.round(wPt * 20), h = Math.round(hPt * 20);
-  return '<w:sectPr><w:pgSz w:w="' + w + '" w:h="' + h + '"' + (w > h ? ' w:orient="landscape"' : '') + '/><w:pgMar w:top="' + m + '" w:right="' + m + '" w:bottom="' + m + '" w:left="' + m + '" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>'; };
-function imgParaXML(i, wPt, hPt, br){
-  const cx = Math.round(wPt * 12700), cy = Math.round(hPt * 12700), id = i + 1;
-  return '<w:p>' + (br ? '<w:r><w:br w:type="page"/></w:r>' : '') + '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + id + '" name="Pagina ' + id + '"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + id + '" name="p' + id + '.jpeg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdI' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
-}
+const buildDocx = (body, sect, images) => fflate.zipSync(N.docxFiles(body, sect, images), { level: 6 });
 $('#go-word').addEventListener('click', () => run('word', async () => {
   const btn = $('#go-word'); btn.disabled = true; hideResult('word');
   try{
@@ -480,16 +436,13 @@ $('#go-word').addEventListener('click', () => run('word', async () => {
       const page = await doc.getPage(n), vp = page.getViewport({ scale: 1 }); if (!first) first = vp;
       if (mode === 'image'){
         const r = await renderPage(doc, n, 2); images.push(r.jpg);
-        const k = Math.min(first.width / r.w, first.height / r.h); body += imgParaXML(n - 1, r.w * k - 1, r.h * k - 1, n > 1);
+        const k = Math.min(first.width / r.w, first.height / r.h); body += N.imgParaXML(n - 1, r.w * k - 1, r.h * k - 1, n > 1);
       } else {
-        if (n > 1) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-        for (const p of await pageToParagraphs(page)){
-          chars += p.runs.reduce((s, r) => s + r.t.trim().length, 0);
-          body += '<w:p><w:pPr>' + TABS + '<w:spacing w:before="' + Math.min(p.before, 1200) + '" w:after="0"/>' + (p.indent > 60 ? '<w:ind w:left="' + Math.min(p.indent, 8000) + '"/>' : '') + '</w:pPr>' + p.runs.map(r => runXML(r.t, r.sz, r.bold)).join('') + '</w:p>';
-        }
+        if (n > 1) body += N.PAGE_BREAK;
+        for (const p of await pageToParagraphs(page)){ chars += p.runs.reduce((s, r) => s + r.t.trim().length, 0); body += N.paragraphXML(p); }
       }
     }
-    const bytes = buildDocx(body || '<w:p/>', sectXML(first.width, first.height, mode === 'image' ? 0 : 1000), images);
+    const bytes = buildDocx(body || '<w:p/>', N.sectXML(first.width, first.height, mode === 'image' ? 0 : 1000), images);
     doc.destroy(); progress('word', null);
     setStatus('word', mode === 'text' && chars < 10 ? 'Esse PDF parece ser escaneado (sem texto). Use o formato "Visual idêntico".' : '', mode === 'text' && chars < 10 ? 'bad' : '');
     showResult('word', baseName(wFile.name) + '.docx', bytes, mode === 'image' ? 'visual idêntico' : 'texto editável');
@@ -663,7 +616,7 @@ $('#go-images').addEventListener('click', () => run('images', async () => {
 let wmFile = null;
 const today = () => new Date().toLocaleDateString('pt-BR');
 $('#wm-date').textContent = today();
-const wmText = () => { const t = $('#wm-text').value.trim(); return [t, $('#wm-usedate').checked ? today() : ''].filter(Boolean).join(' · '); };
+const wmText = () => N.wmTexto($('#wm-text').value, today(), $('#wm-usedate').checked);
 const checkWm = () => { $('#go-watermark').disabled = !wmFile || !wmText(); };
 ['#wm-text', '#wm-usedate'].forEach(s => $(s).addEventListener('input', checkWm));
 $('#wm-usedate').addEventListener('change', checkWm);
@@ -682,17 +635,9 @@ $('#go-watermark').addEventListener('click', () => run('watermark', async () => 
     const col = { gray: PDFLib.rgb(0.35, 0.35, 0.38), red: PDFLib.rgb(0.8, 0.1, 0.1), blue: PDFLib.rgb(0.1, 0.25, 0.75) }[opts.wcol];
     const op = +opts.wop, tile = opts.wpos === 'tile';
     for (const page of doc.getPages()){
-      const { width: W, height: H } = page.getSize(); const rot = page.getRotation().angle || 0;
-      const ang = (Math.atan2(H, W) * 180 / Math.PI) * (rot % 180 ? -1 : 1);
-      const th = ang * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th), cx = W / 2, cy = H / 2, diag = Math.hypot(W, H);
-      const put = (u, v, size) => { const w = font.widthOfTextAtSize(text, size), x0 = u - w / 2, y0 = v - size * 0.35;
-        page.drawText(text, { x: cx + x0 * cs - y0 * sn, y: cy + x0 * sn + y0 * cs, size, font, color: col, opacity: op, rotate: PDFLib.degrees(ang) }); };
-      if (tile){
-        const size = Math.max(11, Math.min(22, diag / 38)), w = font.widthOfTextAtSize(text, size), sx = w + size * 4, sy = size * 4.2;
-        let r = 0; for (let v = -diag / 2; v <= diag / 2; v += sy, r++) for (let u = -diag / 2 - (r % 2 ? sx / 2 : 0); u <= diag / 2 + sx; u += sx) put(u, v, size);
-      } else {
-        const w1 = font.widthOfTextAtSize(text, 10); put(0, 0, Math.min(110, Math.max(14, 10 * diag * 0.68 / w1)));
-      }
+      const { width: W, height: H } = page.getSize();
+      for (const p of N.wmLayout(W, H, page.getRotation().angle || 0, sz => font.widthOfTextAtSize(text, sz), tile ? 'tile' : 'center'))
+        page.drawText(text, { x: p.x, y: p.y, size: p.size, font, color: col, opacity: op, rotate: PDFLib.degrees(p.ang) });
     }
     let bytes = await doc.save();
     if ($('#wm-flat').checked){

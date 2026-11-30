@@ -1,17 +1,28 @@
-'use strict';
 /* Scan: detecção do papel na foto, correção de perspectiva e realce.
-   Tudo em JavaScript puro, sem bibliotecas e sem rede. Cantos sempre em [TL, TR, BR, BL], normalizados (0..1). */
-window.Scan = (() => {
+   Tudo em JavaScript puro, sem bibliotecas e sem rede. Cantos sempre em [TL, TR, BR, BL], normalizados (0..1).
+   O núcleo (detectRGBA, warpRGBA, enhance, homography…) não usa a tela e é testado em tests/scan.test.mjs;
+   detect/warp são só a ponte com <canvas>. */
+(function (root, factory){
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Scan = factory();
+})(typeof self !== 'undefined' ? self : this, function (){
+'use strict';
 
   const FULL = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
 
   /* ---------- detecção ---------- */
+  const DETECT_SIZE = 320;
   function detect(src){ // src: canvas ou ImageBitmap
-    const S = 320, k = S / Math.max(src.width, src.height);
+    const k = DETECT_SIZE / Math.max(src.width, src.height);
     const w = Math.max(8, Math.round(src.width * k)), h = Math.max(8, Math.round(src.height * k));
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(src, 0, 0, w, h);
     const d = ctx.getImageData(0, 0, w, h).data; c.width = c.height = 0;
+    return detectRGBA(d, w, h);
+  }
+
+  /* d: RGBA (Uint8ClampedArray) de uma imagem pequena (~320 px) → cantos normalizados ou null */
+  function detectRGBA(d, w, h){
 
     // papel = claro e pouco saturado
     let sc = new Float32Array(w * h);
@@ -55,8 +66,8 @@ window.Scan = (() => {
     if (bestComp < 0 || bestArea < w * h * 0.08) return null;
 
     // contorno: extremos de cada linha e coluna
-    const pts = [];
-    for (let y = 0; y < h; y++){ let a = -1, b = -1; for (let x = 0; x < w; x++) if (lab[y * w + x] === bestComp){ if (a < 0) a = x; b = x; } if (a >= 0){ pts.push([a, y], [b + 1, y]); } }
+    const pts = []; let filled = 0; // área da folha contando o que está dentro dela (letras, fotos)
+    for (let y = 0; y < h; y++){ let a = -1, b = -1; for (let x = 0; x < w; x++) if (lab[y * w + x] === bestComp){ if (a < 0) a = x; b = x; } if (a >= 0){ pts.push([a, y], [b + 1, y]); filled += b - a + 1; } }
     for (let x = 0; x < w; x++){ let a = -1, b = -1; for (let y = 0; y < h; y++) if (lab[y * w + x] === bestComp){ if (a < 0) a = y; b = y; } if (a >= 0){ pts.push([x, a], [x, b + 1]); } }
     const hull = convexHull(pts); if (hull.length < 4) return null;
 
@@ -66,12 +77,12 @@ window.Scan = (() => {
     const pa = hull[A], pb = hull[B]; let C = null, D = null, dcMax = 0, ddMax = 0;
     for (const p of hull){ const s = cross(pa, pb, p); if (s > dcMax){ dcMax = s; C = p; } if (-s > ddMax){ ddMax = -s; D = p; } }
     if (!C || !D) return null;
-    let quad = order([pa, C, pb, D]).map(([x, y]) => [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))]);
+    let quad = order([pa, C, pb, D].map(([x, y]) => [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))]));
 
     // validações: tamanho razoável e forma de folha
     const qa = area(quad);
     if (qa < 0.12 || qa > 0.985) return null;
-    if (bestArea / (w * h) < qa * 0.82) return null;
+    if (filled / (w * h) < qa * 0.85) return null; // a região não tem forma de folha
     // entra 0,6% para dentro, para não pegar a borda da mesa
     const mx = quad.reduce((s, p) => s + p[0], 0) / 4, my = quad.reduce((s, p) => s + p[1], 0) / 4;
     return quad.map(([x, y]) => [x + (mx - x) * 0.012, y + (my - y) * 0.012]);
@@ -104,9 +115,35 @@ window.Scan = (() => {
   const isFull = q => q.every((p, i) => Math.abs(p[0] - FULL()[i][0]) < 1e-6 && Math.abs(p[1] - FULL()[i][1]) < 1e-6);
 
   /* ---------- correção de perspectiva ---------- */
+  /* Proporção real da folha (largura ÷ altura) a partir dos 4 cantos numa foto W×H.
+     Método de Zhang & He (2004, "Whiteboard scanning and image enhancement"): a perspectiva dos cantos
+     dá a distância focal da câmera (centro óptico no meio da foto) e, com ela, a proporção verdadeira.
+     Quando um par de lados sai paralelo na foto (celular inclinado só para frente), a focal não aparece
+     nos cantos: usa a de uma câmera de celular típica (~0,8 × o lado maior da foto, lente de ~26 mm). */
+  const FOCAL_PADRAO = 0.8;
+  function aspect(quad, W, H){
+    const P = quad.map(([x, y]) => [x * W, y * H]), L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const media = (L(P[0], P[1]) + L(P[3], P[2])) / (L(P[0], P[3]) + L(P[1], P[2]));
+    const u0 = W / 2, v0 = H / 2;
+    const m1 = [P[0][0], P[0][1], 1], m2 = [P[1][0], P[1][1], 1], m3 = [P[3][0], P[3][1], 1], m4 = [P[2][0], P[2][1], 1];
+    const X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], D = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const m14 = X(m1, m4), k2 = D(m14, m3) / D(X(m2, m4), m3), k3 = D(m14, m2) / D(X(m3, m4), m2);
+    if (!isFinite(k2) || !isFinite(k3)) return media;
+    const n2 = [k2 * m2[0] - m1[0], k2 * m2[1] - m1[1], k2 - 1], n3 = [k3 * m3[0] - m1[0], k3 * m3[1] - m1[1], k3 - 1];
+    let f = FOCAL_PADRAO * Math.max(W, H);
+    if (Math.abs(n2[2]) > 1e-3 && Math.abs(n3[2]) > 1e-3){
+      const f2 = -((n2[0] * n3[0] - (n2[0] * n3[2] + n2[2] * n3[0]) * u0 + n2[2] * n3[2] * u0 * u0) + (n2[1] * n3[1] - (n2[1] * n3[2] + n2[2] * n3[1]) * v0 + n2[2] * n3[2] * v0 * v0)) / (n2[2] * n3[2]);
+      const fc = Math.sqrt(f2); if (fc > 0.2 * Math.max(W, H) && fc < 5 * Math.max(W, H)) f = fc; // focal plausível
+    }
+    const q = n => { const a = (n[0] - u0 * n[2]) / f, b = (n[1] - v0 * n[2]) / f; return a * a + b * b + n[2] * n[2]; };
+    const r = Math.sqrt(q(n2) / q(n3));
+    return isFinite(r) && r > 0.2 && r < 5 ? r : media;
+  }
   function outSize(quad, W, H, cap){
     const P = quad.map(([x, y]) => [x * W, y * H]), L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    let w = Math.max(L(P[0], P[1]), L(P[3], P[2])), h = Math.max(L(P[0], P[3]), L(P[1], P[2]));
+    const r = aspect(quad, W, H);
+    let h = Math.max(L(P[0], P[3]), L(P[1], P[2])), w = h * r;          // mantém a resolução do lado maior
+    const wMax = Math.max(L(P[0], P[1]), L(P[3], P[2])); if (w < wMax * 0.98){ w = wMax; h = w / r; }
     const k = Math.min(1, cap / Math.max(w, h)); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
   }
   function homography(P){ // quadrado unitário -> quadrilátero
@@ -119,11 +156,15 @@ window.Scan = (() => {
   /* src: canvas; devolve canvas novo com a folha "endireitada" */
   function warp(src, quad, cap, filter){
     const W = src.width, H = src.height;
-    const sctx = src.getContext('2d', { willReadFrequently: true });
-    const sd = sctx.getImageData(0, 0, W, H).data;
+    const sd = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
     const [ow, oh] = outSize(quad, W, H, cap);
     const out = document.createElement('canvas'); out.width = ow; out.height = oh;
-    const octx = out.getContext('2d'); const od = octx.createImageData(ow, oh), o = od.data;
+    const octx = out.getContext('2d'); const od = octx.createImageData(ow, oh);
+    warpRGBA(sd, W, H, quad, od.data, ow, oh, filter);
+    octx.putImageData(od, 0, 0); return out;
+  }
+  /* núcleo do warp: sd (W×H) → o (ow×oh), com realce opcional */
+  function warpRGBA(sd, W, H, quad, o, ow, oh, filter){
     const [a, b, c, d, e, f, g, h] = homography(quad.map(([x, y]) => [x * (W - 1), y * (H - 1)]));
     let p = 0;
     for (let y = 0; y < oh; y++){
@@ -142,7 +183,7 @@ window.Scan = (() => {
       }
     }
     if (filter && filter !== 'original') enhance(o, ow, oh, filter);
-    octx.putImageData(od, 0, 0); return out;
+    return o;
   }
 
   /* ---------- realce tipo scanner ----------
@@ -177,5 +218,5 @@ window.Scan = (() => {
   }
 
   const rotCW = q => { const r = q.map(([x, y]) => [1 - y, x]); return [r[3], r[0], r[1], r[2]]; };
-  return { detect, warp, outSize, FULL, isFull, rotCW, order };
-})();
+  return { detect, detectRGBA, warp, warpRGBA, enhance, homography, aspect, outSize, area, FULL, isFull, rotCW, order, DETECT_SIZE };
+});

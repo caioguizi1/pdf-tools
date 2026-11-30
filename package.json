@@ -1,0 +1,17 @@
+{
+  "name": "pdf-tools",
+  "private": true,
+  "version": "4.1.0",
+  "description": "Ferramentas PDF pessoais (PWA): tudo roda no aparelho, nada é enviado.",
+  "scripts": {
+    "dev": "node scripts/servidor.mjs",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "build": "node scripts/montar.mjs",
+    "versao": "node scripts/versao.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,19 +1,92 @@
 # Ferramentas PDF
 
-App pessoal (PWA) para iPhone e PC. Tudo roda no próprio aparelho: nenhum arquivo é enviado.
+App pessoal (PWA) para tirar e colocar senha, juntar, organizar, comprimir, marcar e converter PDFs.
+**Tudo roda no próprio aparelho: nenhum arquivo é enviado para servidor nenhum.**
 
-| Ferramenta | Como funciona |
-|---|---|
-| Tirar senha | qpdf (WebAssembly), mantém o texto |
-| Colocar senha | qpdf, AES-256, com opção de bloquear edição/cópia |
-| Juntar PDFs | pdf-lib |
-| Organizar páginas | girar, excluir, reordenar, extrair (pdf.js + pdf-lib) |
-| Comprimir | leve (qpdf, sem perda) ou forte (páginas viram imagem) |
-| PDF para Word | pdf.js + gerador de .docx próprio (fflate) |
-| Marca d'água | texto repetido ou no centro, com data; opção de achatar para dificultar remoção |
-| Fotos para PDF | detecta o papel na foto e endireita (perspectiva), ajuste manual dos cantos com lupa, filtros Escaneado e P&B |
+**No ar:** https://caioguizi1.github.io/pdf-tools/ · no iPhone: Safari → Compartilhar → Adicionar à Tela de Início.
 
-Ajustes: tema automático/claro/escuro e ícones ou emoji.
+## Stack
+- **HTML + CSS + JavaScript puro**, sem etapa de compilação: os arquivos publicados são os do repositório
+- **pdf.js 3.11** (Mozilla) — ler, desenhar e extrair texto de PDF (`isEvalSupported: false`)
+- **pdf-lib 1.17** — montar PDFs (juntar, organizar, marca d'água, fotos)
+- **qpdf 11 em WebAssembly** — tirar e colocar senha (AES-256) e comprimir sem perda
+- **fflate** — compactar o `.docx`
+- **Service worker** próprio (`sw.js`) — instalável e funciona offline, atualiza sozinho
+- **Vitest** — testes do motor (detecção do papel, proporção, Word, marca d'água, versão)
+- **Playwright Test** — testes de ponta a ponta no app de verdade (navegador), com prints como evidência
 
-Instalar no iPhone: Safari → Compartilhar → Adicionar à Tela de Início.
-Ao atualizar: troque `VERSAO` em `sw.js` e o `?v=` de `app.js` em `index.html`.
+## Estrutura
+```
+index.html     telas, estilos e ícones (SVG)
+nucleo.js      regras puras, sem tela (tudo com testes): versão e histórico, formatos, PDF → Word
+               (linhas, parágrafos, tabulação, .docx), posição da marca d'água
+scan.js        Fotos para PDF (tudo com testes): detecção do papel, proporção real da folha
+               (perspectiva), endireitar (homografia) e realce Escaneado / P&B
+app.js         telas e fluxo de cada ferramenta (usa nucleo.js, scan.js e as bibliotecas de vendor/)
+sw.js          modo offline (lista do que é guardado no aparelho)
+vendor/        pdf.js, pdf-lib, fflate, qpdf (.js + .wasm) — cópias fixas, sem CDN
+icons/         ícone do app (180, 192, 512, 1024)
+tests/         testes unitários (Vitest)
+e2e/           testes de ponta a ponta (Playwright) · util.ts · fixtures/ (arquivos fictícios)
+scripts/       versao.mjs (muda a versão em tudo) · versoes.mjs (tags/releases) · montar.mjs (dist/)
+               servidor.mjs (local) · resumo-e2e.mjs (evidência) · gerar-fixtures.mjs · gerar-fotos.py
+docs/evidencias/  resumo dos testes E2E de cada versão (GMUD)
+```
+
+## Controle de mudanças
+Todo push na `main` passa pelo GitHub Actions: **testes unitários → montar a publicação → testes E2E →
+publicação**. Se qualquer etapa falhar, nada é publicado e a versão anterior continua no ar.
+
+- **Cada versão é uma GMUD**: commit `GMUD vX.Y.Z — título` com *o que muda*, *evidência* (testes) e *rollback*.
+- **Versão**: `npm run versao -- X.Y.Z` muda `package.json`, `nucleo.js` (mostrada em Ajustes), `sw.js`
+  (cache offline) e os `?v=` do `index.html` de uma vez. A nota vai na lista abaixo **e** em `VERSOES`
+  (`nucleo.js`), no mesmo commit. `tests/versao.test.mjs` falha se algum lugar ficar diferente.
+- **Tags e releases automáticas**: o workflow *Versões* (`scripts/versoes.mjs`) cria a tag `vX.Y.Z` no commit
+  que publicou cada versão e a release no GitHub com a nota da lista abaixo. É idempotente (pula o que já
+  existe; `DRY=1` mostra o plano). As v1 a v4 são de antes do `package.json`: o commit é achado pelo título.
+- **Antes de publicar**: testes unitários (Vitest) e regressão de ponta a ponta (Playwright), inclusive a
+  varredura de todas as telas em 390 e 320 px, no claro e no escuro.
+
+### Evidências dos testes
+- **No repositório (permanente):** `docs/evidencias/vX.Y.Z.md`, um resumo por versão com cada teste, resultado,
+  tempo e quantidade de prints. Gerado por `node scripts/resumo-e2e.mjs` e incluído no commit da GMUD.
+- **No GitHub Actions (cada execução):** o resumo aparece no *Summary* da execução de "Testar e publicar", e o
+  relatório HTML completo, com **print de cada etapa** e o *trace* de qualquer falha, fica no artefato
+  `evidencias-e2e` por 90 dias.
+- **Navegadores:** Chromium em todos os testes; os principais (marcados `@safari`) também no **WebKit**, o motor
+  do Safari do iPhone, só no GitHub.
+- **Arquivos dos testes:** sempre fictícios (`e2e/fixtures/`, gerados por `scripts/gerar-fixtures.mjs` e
+  `scripts/gerar-fotos.py`), com data fixa (30/11/2026). Documentos reais nunca entram no repositório.
+- **Conferência do resultado:** os testes baixam o arquivo gerado e conferem no Node com as mesmas bibliotecas
+  (pdf-lib, qpdf, fflate): ordem e rotação das páginas, criptografia e permissões, texto do `.docx`,
+  fontes × imagens da marca d'água, tamanho A4 e proporção da folha.
+
+```bash
+npm install
+npm run dev        # app local em http://localhost:4173/pdf-tools/
+npm test           # testes unitários
+npm run e2e        # testes de ponta a ponta (relatório em relatorio-e2e/)
+npm run build      # monta dist/ (o que é publicado)
+```
+
+## Privacidade
+- Os arquivos são lidos com `<input type=file>` e processados na memória do aparelho; nada é enviado e nada
+  fica guardado no app (só tema e estilo de ícone, no `localStorage`).
+- Bibliotecas são cópias locais em `vendor/` (sem CDN), então o app não chama nenhum outro endereço.
+- Ao tirar a senha, o arquivo novo sai sem criptografia: guarde-o com o mesmo cuidado do original.
+
+## Versões
+- **v4.1.0** — **versão no app, testes automáticos e correções que eles acharam.** Em **Ajustes › Versões**, a versão atual e o histórico. Publicação só depois de 35 testes do motor e 23 de ponta a ponta (com Safari no GitHub), com evidência em `docs/evidencias/`; tags e releases automáticas. Correções: em **Fotos para PDF**, a folha fotografada de lado saía com a proporção errada (um A4 inclinado virava quase quadrado) — agora a proporção real vem da perspectiva dos cantos (método de Zhang & He); documento com muito texto não era reconhecido como folha; a ordem dos cantos de uma folha girada ~45° dependia do formato da foto. Em **PDF para Word**, colunas de tabela saíam separadas por espaço em vez de tabulação.
+- **v4.0.0** — **recorte automático do papel em Fotos para PDF.** Detecta a folha na foto e endireita a perspectiva (página fica reta, como num scanner); toque na foto para ajustar os 4 cantos, com lupa durante o arraste, Girar, Automático e Foto inteira. Aparência Original, **Escaneado** (compensa sombra e luz desigual, fundo branco) e P&B.
+- **v3.0.0** — **tela inicial em cartões coloridos e Marca d'água.** As 8 ferramentas em grade 4×2, cada uma na sua cor. Marca d'água: texto livre com a data de hoje, repetida na diagonal ou no centro, intensidade e cor, e "Dificultar remoção" (páginas viram imagem).
+- **v2.0.0** — **visual novo e 4 ferramentas.** Tema automático, claro e escuro (preto puro); ícones de linha com opção de emoji; ícone do app redesenhado. Novas: Colocar senha (AES-256, com bloqueio de edição/cópia), Organizar páginas (girar, excluir, reordenar, extrair), Comprimir (leve sem perda / forte) e Fotos para PDF. Senha pedida na hora em qualquer ferramenta.
+- **v1.0.0** — **primeira versão (PWA).** Tirar senha (qpdf, mantém o texto), Juntar PDFs e PDF para Word (texto editável ou visual idêntico), instalável no iPhone e funcionando sem internet.
+
+## Decisões de design
+- **Processamento local (30/11/2026).** Motivo do app: não mandar faturas e documentos para sites de PDF desconhecidos. Toda biblioteca roda no aparelho e fica em `vendor/`; não há servidor, conta nem coleta.
+- **Hospedagem no GitHub Pages como app instalável (30/11/2026)**, no mesmo modelo do Fluxo, em vez de uma página do Claude (que pede login e não vira app).
+- **Tirar senha com qpdf, não "imprimir de novo" (30/11/2026).** O qpdf remove a criptografia e mantém texto, links e tamanho; renderizar as páginas como imagem fica só como plano B se o WebAssembly não carregar.
+- **Tela inicial em cartões coloridos, 8 iguais (30/11/2026).** Comparadas: cartões coloridos, neutros (cor só no ícone) e colorido com emoji; escolhido o colorido. Com 7 ferramentas uma ficaria sozinha; em vez de um cartão largo em destaque, entrou uma 8ª ferramenta útil (Marca d'água).
+- **Marca d'água em vez de Assinar PDF (30/11/2026).** Assinatura desenhada é só imagem, sem validade jurídica (para isso há a assinatura gratuita do gov.br). A marca d'água protege documentos enviados (RG, comprovantes) contra reaproveitamento.
+- **Fotos para PDF (30/11/2026).** Detecção própria (sem OpenCV, que pesaria ~8 MB): papel = região clara e pouco saturada (limiar de Otsu), maior componente perto do centro, envoltória convexa → quadrilátero. Sempre vem um recorte pronto e o ajuste é opcional. A proporção da página vem da perspectiva (Zhang & He), com focal padrão de celular quando a foto não revela a focal.
+- **Ícones × emoji.** Ícones de linha próprios em ladrilho colorido, padrão; emoji como opção em Ajustes, salva só no aparelho.

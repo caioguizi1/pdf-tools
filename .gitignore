@@ -1,0 +1,4 @@
+node_modules
+dist
+relatorio-e2e/
+test-results/

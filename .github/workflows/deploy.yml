@@ -1,0 +1,76 @@
+name: Testar e publicar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Testes do motor (detecção, Word, marca d'água, versão)
+        run: npm test
+      - name: Montar a publicação
+        run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  # Testes de ponta a ponta no app de verdade (navegador). Publicar depende deles passarem.
+  # Evidência: relatório HTML com prints de cada etapa (artefato "evidencias-e2e", 90 dias)
+  # e o resumo no Summary da execução.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Navegador dos testes
+        run: npx playwright install --with-deps chromium webkit
+      - name: Testes E2E
+        run: npx playwright test
+        env:
+          CI: '1'
+      - name: Resumo da evidência
+        if: always()
+        run: node scripts/resumo-e2e.mjs >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Guardar evidência
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-e2e
+          path: relatorio-e2e/
+          retention-days: 90
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: [build, e2e]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
