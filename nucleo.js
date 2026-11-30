@@ -7,9 +7,10 @@
 'use strict';
 
 /* ---------- versão (fonte: package.json; tests/versao.test.mjs confere tudo igual) ---------- */
-const VERSAO = '4.1.0';
+const VERSAO = '4.2.0';
 /* O que mudou, mais recente primeiro (o README tem a nota completa; o teste confere que batem). */
 const VERSOES = [
+  { v: '4.2.0', data: '30/11/2026', nota: 'Prévias: no ajuste do recorte, veja a página pronta (e troque a aparência ali); em todas as ferramentas, toque em Ver para folhear o PDF antes de salvar.' },
   { v: '4.1.0', data: '30/11/2026', nota: 'Versão e histórico aqui nos Ajustes, testes automáticos antes de publicar. Corrige a proporção da folha em fotos tiradas de lado e as colunas de tabela no Word.' },
   { v: '4.0.0', data: '30/11/2026', nota: 'Fotos para PDF: recorte automático do papel, ajuste dos cantos com lupa e filtros Escaneado e P&B.' },
   { v: '3.0.0', data: '30/11/2026', nota: "Tela inicial em cartões coloridos e nova ferramenta Marca d'água." },

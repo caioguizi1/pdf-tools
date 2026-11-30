@@ -15,6 +15,12 @@ test.describe('Juntar PDFs', () => {
     await page.click('#go-merge');
     const r = await baixar(page, 'merge');
     expect(r.nome).toBe('meus-documentos.pdf');
+    // Ver: folheia as 7 páginas e baixa pelo rodapé do visualizador
+    await page.locator('#r-merge .ver').click();
+    await expect(page.locator('#v-pages .vpage[data-ok="1"]')).toHaveCount(7, { timeout: 15_000 });
+    const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#v-acts').getByRole('button', { name: 'Baixar' }).click()]);
+    expect(d.suggestedFilename()).toBe('meus-documentos.pdf');
+    await page.keyboard.press('Escape'); await expect(page.locator('#viewer')).toBeHidden();
     expect(await larguras(r.bytes)).toEqual([595, 500, 510, 520, 530, 540, 595]);
     expect(erros).toEqual([]);
   });

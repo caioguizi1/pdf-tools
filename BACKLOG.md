@@ -2,7 +2,7 @@
 
 Ideias e ajustes registrados para as próximas versões. Ao implementar, mover para "Versões" no README.
 
-> ✅ **Status (30/11/2026, v4.1.0):** 8 ferramentas no ar, recorte automático de fotos, versão no app e testes automáticos antes de publicar.
+> ✅ **Status (30/11/2026, v4.2.0):** 8 ferramentas no ar, recorte automático de fotos, versão no app e testes automáticos antes de publicar.
 
 ## 🔜 Próximos passos (aguardando decisão do Caio)
 - **Calibrar o recorte com fotos reais**: testar com documentos de verdade (RG, comprovante, contrato) e ajustar a detecção onde errar. As fotos reais **não** entram no repositório.
@@ -19,6 +19,7 @@ Ideias e ajustes registrados para as próximas versões. Ao implementar, mover p
 - **Visual em cartões coloridos, todos iguais** + Marca d'água (v3.0.0).
 - **Recorte pré-definido do papel na foto, ajustável** (v4.0.0).
 - **Versionamento, testes e documentação no padrão do Fluxo** (v4.1.0).
+- **Pré-visualização do recorte e do arquivo pronto** (v4.2.0).
 
 ## 📅 Manutenção recorrente
 - Atualizar as bibliotecas de `vendor/` quando houver correção de segurança (pdf.js principalmente), rodando os testes antes.

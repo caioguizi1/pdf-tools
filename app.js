@@ -75,17 +75,56 @@ function download(name, bytes){
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: mimeOf(name) })); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-function showResult(id, name, bytes, meta){
-  const r = $('#r-' + id), sh = canShare(name, bytes);
-  r.innerHTML = '<div class="head"><span class="okc">' + icon('check') + '</span><span class="tx"><div class="nm"></div><div class="meta"></div></span></div><div class="acts"></div>';
-  $('.nm', r).textContent = name; $('.meta', r).textContent = meta ? fmtSize(bytes.length) + ' · ' + meta : fmtSize(bytes.length);
-  const acts = $('.acts', r);
-  const add = (label, ic, fn) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = icon(ic); b.append(label); b.addEventListener('click', fn); acts.appendChild(b); };
+function saveButtons(box, name, bytes, id){
+  const sh = canShare(name, bytes);
+  const add = (label, ic, fn) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = icon(ic); b.append(label); b.addEventListener('click', fn); box.appendChild(b); };
   if (sh && touch){ add('Salvar ou enviar', 'share', () => share(name, bytes, id)); add('Baixar', 'download', () => download(name, bytes)); }
   else { add('Baixar', 'download', () => download(name, bytes)); if (sh) add('Compartilhar', 'share', () => share(name, bytes, id)); }
+}
+function showResult(id, name, bytes, meta){
+  const r = $('#r-' + id), pdf = /\.pdf$/i.test(name);
+  r.innerHTML = '<div class="head">' + (pdf ? '<button type="button" class="pv" aria-label="Ver o arquivo"><span class="okb">' + icon('check') + '</span></button>' : '<span class="okc">' + icon('check') + '</span>') +
+    '<span class="tx"><div class="nm"></div><div class="meta"></div></span>' + (pdf ? '<button type="button" class="ver">' + icon('eye') + 'Ver</button>' : '') + '</div><div class="acts"></div>';
+  $('.nm', r).textContent = name; $('.meta', r).textContent = meta ? fmtSize(bytes.length) + ' · ' + meta : fmtSize(bytes.length);
+  saveButtons($('.acts', r), name, bytes, id);
+  if (pdf){
+    const open = () => openViewer(name, bytes, id);
+    $('.pv', r).addEventListener('click', open); $('.ver', r).addEventListener('click', open);
+    if (pdfjsOK) openPdfJs(bytes).then(async doc => { const holder = document.createElement('div'); const c = await thumbInto(holder, doc, 1, 44); if (c) $('.pv', r).prepend(c); doc.destroy(); }).catch(() => {});
+  }
   r.hidden = false;
   setTimeout(() => r.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' }), 50);
 }
+
+/* ---------- ver o arquivo pronto ---------- */
+let vDoc = null, vToken = 0;
+async function openViewer(name, bytes, id){
+  const v = $('#viewer'), pages = $('#v-pages'); const token = ++vToken;
+  $('#v-title').textContent = name; $('#v-count').textContent = ''; pages.innerHTML = ''; $('#v-acts').innerHTML = '';
+  saveButtons($('#v-acts'), name, bytes, id);
+  v.hidden = false; document.body.style.overflow = 'hidden'; pages.scrollTop = 0;
+  if (!pdfjsOK) return;
+  if (vDoc) vDoc.destroy();
+  const doc = vDoc = await openPdfJs(bytes);
+  $('#v-count').textContent = plural(doc.numPages, 'página', 'páginas');
+  const cssW = Math.min(640, pages.clientWidth - 32), dpr = Math.min(2.5, devicePixelRatio || 1);
+  const boxes = [];
+  for (let n = 1; n <= doc.numPages; n++){ // reserva o espaço de cada página antes de desenhar (sem pulos)
+    const pg = await doc.getPage(n), vp = pg.getViewport({ scale: 1 }), box = document.createElement('div');
+    box.className = 'vpage'; box.style.aspectRatio = vp.width + ' / ' + vp.height; box.innerHTML = '<span class="vn">' + n + '</span>'; pages.appendChild(box); boxes.push(box);
+  }
+  for (let n = 1; n <= doc.numPages; n++){
+    if (token !== vToken) return;
+    const pg = await doc.getPage(n), vp1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: cssW * dpr / vp1.width });
+    const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    if (token !== vToken) return;
+    boxes[n - 1].prepend(c); boxes[n - 1].dataset.ok = '1';
+  }
+}
+function closeViewer(){ vToken++; $('#viewer').hidden = true; document.body.style.overflow = ''; if (vDoc){ vDoc.destroy(); vDoc = null; } $('#v-pages').innerHTML = ''; }
+$('#v-close').addEventListener('click', closeViewer);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#viewer').hidden) closeViewer(); });
 const hideResult = id => { $('#r-' + id).hidden = true; };
 
 /* ================= diálogo de senha ================= */
@@ -521,11 +560,37 @@ let ed = null;
 const cropEl = $('#crop'), stage = $('#c-stage'), cimg = $('#c-img'), csvg = $('#c-svg'), loupe = $('#c-loupe');
 function openCrop(i){
   const it = iList[i];
-  ed = { it, prev: it.prev, rot: it.rot, quad: it.quad.map(p => p.slice()), active: -1 };
+  ed = { it, prev: it.prev, rot: it.rot, quad: it.quad.map(p => p.slice()), active: -1, mode: 'edit' };
+  setCropMode('edit');
   cropEl.hidden = false; document.body.style.overflow = 'hidden';
   $('#c-msg').textContent = it.auto || it.edited ? 'Arraste os cantos para ajustar.' : 'Não achei o papel sozinho. Arraste os cantos até as bordas da folha.';
   requestAnimationFrame(layoutCrop);
 }
+/* Ajustar ⇄ Prévia: a prévia mostra a página como vai sair (endireitada e com a aparência escolhida) */
+const cOut = $('#c-out');
+function setCropMode(m){
+  if (!ed) return; ed.mode = m;
+  $$('#c-mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === m));
+  const prev = m === 'prev';
+  // toggleAttribute: o <svg> não tem a propriedade .hidden (só elementos HTML)
+  for (const el of [cimg, csvg, $('#c-msg')]) el.toggleAttribute('hidden', prev);
+  for (const el of [cOut, $('#c-filter')]) el.toggleAttribute('hidden', !prev);
+  ['#c-auto', '#c-full'].forEach(s => { $(s).disabled = prev; });
+  if (prev) renderCropPreview();
+}
+function renderCropPreview(){
+  if (!ed || ed.mode !== 'prev') return;
+  $$('#c-filter button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opts.ifilter));
+  const r = stage.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  const out = Scan.warp(ed.prev, Scan.order(ed.quad), Math.min(1600, Math.max(r.width, r.height) * dpr), opts.ifilter);
+  const sc = Math.min(r.width / out.width, r.height / out.height), w = out.width * sc, h = out.height * sc;
+  cOut.width = out.width; cOut.height = out.height; cOut.getContext('2d').drawImage(out, 0, 0); out.width = out.height = 0;
+  Object.assign(cOut.style, { left: (r.width - w) / 2 + 'px', top: (r.height - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
+}
+$('#c-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCropMode(b.dataset.v); });
+$('#c-filter').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  $('[data-opt=ifilter] [data-v=' + b.dataset.v + ']').click(); // muda a aparência do PDF inteiro (mesma opção da tela)
+  setTimeout(renderCropPreview, 0); });
 function closeCrop(){ cropEl.hidden = true; document.body.style.overflow = ''; ed = null; loupe.hidden = true; }
 function layoutCrop(){
   if (!ed) return;
@@ -559,7 +624,7 @@ function drawLoupe(){
   Object.assign(loupe.style, { left: left + 'px', top: '0px' }); loupe.hidden = false;
 }
 stage.addEventListener('pointerdown', e => {
-  if (!ed) return; const [nx, ny] = toImg(e), pw = ed.prev.width, ph = ed.prev.height;
+  if (!ed || ed.mode !== 'edit') return; const [nx, ny] = toImg(e), pw = ed.prev.width, ph = ed.prev.height;
   let best = -1, bd = Infinity;
   ed.quad.forEach(([x, y], i) => { const d = Math.hypot((x - nx) * pw * ed.sc, (y - ny) * ph * ed.sc); if (d < bd){ bd = d; best = i; } });
   if (bd > 48) return;
@@ -574,13 +639,13 @@ stage.addEventListener('pointermove', e => {
 });
 const endDrag = () => { if (!ed) return; ed.active = -1; drawCrop(); loupe.hidden = true; };
 stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
-addEventListener('resize', () => { if (ed) layoutCrop(); });
+addEventListener('resize', () => { if (ed){ layoutCrop(); renderCropPreview(); } });
 $('#c-cancel').addEventListener('click', closeCrop);
 $('#c-ok').addEventListener('click', () => {
   const it = ed.it; it.quad = Scan.order(ed.quad); it.prev = ed.prev; it.rot = ed.rot; it.edited = true;
   refreshThumb(it); closeCrop(); hideResult('images'); renderImages();
 });
-$('#c-rot').addEventListener('click', () => { ed.prev = drawRotated(ed.prev, 90, 4000); ed.rot = (ed.rot + 90) % 360; ed.quad = Scan.rotCW(ed.quad); layoutCrop(); });
+$('#c-rot').addEventListener('click', () => { ed.prev = drawRotated(ed.prev, 90, 4000); ed.rot = (ed.rot + 90) % 360; ed.quad = Scan.rotCW(ed.quad); layoutCrop(); renderCropPreview(); });
 $('#c-auto').addEventListener('click', () => {
   const q = Scan.detect(ed.prev);
   if (q){ ed.quad = q; $('#c-msg').textContent = 'Papel detectado.'; } else $('#c-msg').textContent = 'Não encontrei as bordas. Arraste os cantos manualmente.';

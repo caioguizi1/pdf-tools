@@ -45,6 +45,22 @@ test.describe('Fotos para PDF', () => {
     await rows.nth(0).locator('.tx').click();
     await expect(page.locator('#crop')).toBeVisible();
     await expect(page.locator('#c-msg')).toHaveText('Arraste os cantos para ajustar.');
+    // prévia: a página pronta, e a aparência muda ali mesmo (e na tela de fora)
+    await page.locator('#c-mode [data-v=prev]').click();
+    await expect(page.locator('#c-out')).toBeVisible();
+    await expect(page.locator('#c-svg')).toBeHidden();
+    const proporcao = await page.locator('#c-out').evaluate((c: HTMLCanvasElement) => c.width / c.height);
+    expect(Math.abs(proporcao / (210 / 297) - 1)).toBeLessThan(0.08); // A4 em pé
+    await evidencia(page, info, 'prévia da página no ajuste');
+    await page.locator('#c-filter [data-v=pb]').click();
+    await expect(page.locator('#c-filter [data-v=pb]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-opt=ifilter] [data-v=pb]')).toHaveAttribute('aria-pressed', 'true');
+    const cinza = await page.locator('#c-out').evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(c.width / 2, c.height / 3, 1, 1).data; return d[0] === d[1] && d[1] === d[2]; });
+    expect(cinza).toBe(true);
+    await evidencia(page, info, 'prévia em P&B');
+    await page.locator('#c-filter [data-v=cor]').click();
+    await page.locator('#c-mode [data-v=edit]').click();
+    await expect(page.locator('#c-svg')).toBeVisible();
     const box = (await page.locator('#c-svg').boundingBox())!;
     const canto = (await page.locator('#c-h .ring').first().boundingBox())!;
     const x = canto.x + canto.width / 2, y = canto.y + canto.height / 2;
@@ -62,6 +78,16 @@ test.describe('Fotos para PDF', () => {
     await page.click('#c-auto'); await expect(page.locator('#c-msg')).toContainText('Não encontrei as bordas');
     await page.click('#c-cancel');
     await page.click('#go-images');
+    // ver o arquivo pronto antes de salvar
+    await expect(page.locator('#r-images .pv canvas')).toBeVisible();
+    await page.locator('#r-images .ver').click();
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect(page.locator('#v-count')).toHaveText('3 páginas');
+    await expect(page.locator('#v-pages .vpage[data-ok="1"]')).toHaveCount(3, { timeout: 15_000 });
+    await evidencia(page, info, 'arquivo pronto, página por página');
+    await expect(page.locator('#v-acts').getByRole('button', { name: 'Baixar' })).toBeVisible();
+    await page.click('#v-close');
+    await expect(page.locator('#viewer')).toBeHidden();
     const r = await baixar(page, 'images');
     expect(r.nome).toBe('documento.pdf');
     const doc = await abrirPdf(r.bytes);

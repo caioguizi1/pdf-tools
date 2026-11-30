@@ -133,11 +133,13 @@
     let f = FOCAL_PADRAO * Math.max(W, H);
     if (Math.abs(n2[2]) > 1e-3 && Math.abs(n3[2]) > 1e-3){
       const f2 = -((n2[0] * n3[0] - (n2[0] * n3[2] + n2[2] * n3[0]) * u0 + n2[2] * n3[2] * u0 * u0) + (n2[1] * n3[1] - (n2[1] * n3[2] + n2[2] * n3[1]) * v0 + n2[2] * n3[2] * v0 * v0)) / (n2[2] * n3[2]);
-      const fc = Math.sqrt(f2); if (fc > 0.2 * Math.max(W, H) && fc < 5 * Math.max(W, H)) f = fc; // focal plausível
+      const fc = Math.sqrt(f2), M = Math.max(W, H);
+      if (fc > 0.55 * M && fc < 1.6 * M) f = fc; // focal de câmera de celular de verdade; fora disso os cantos não são de uma folha retangular (ex.: ajuste manual) e fica a padrão
     }
     const q = n => { const a = (n[0] - u0 * n[2]) / f, b = (n[1] - v0 * n[2]) / f; return a * a + b * b + n[2] * n[2]; };
     const r = Math.sqrt(q(n2) / q(n3));
-    return isFinite(r) && r > 0.2 && r < 5 ? r : media;
+    if (!(isFinite(r) && r > 0.2 && r < 5)) return media;
+    return Math.min(media * 1.4, Math.max(media / 1.4, r)); // nunca muito longe do que se vê na foto
   }
   function outSize(quad, W, H, cap){
     const P = quad.map(([x, y]) => [x * W, y * H]), L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
