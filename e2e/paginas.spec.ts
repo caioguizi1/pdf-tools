@@ -10,11 +10,11 @@ test.describe('Juntar PDFs', () => {
     await expect(page.locator('#l-merge .row')).toHaveCount(3);
     await page.locator('#l-merge .row').nth(2).locator('[data-a=up]').click(); // paginas.pdf sobe para o 2º lugar
     await expect(page.locator('#go-merge')).toHaveText('Juntar 7 páginas');
-    await page.fill('#name-merge', 'meus documentos');
+    await page.fill('#name-merge', 'meus-documentos'); // sem espaço: no download o WebKit troca espaço por _
     await evidencia(page, info, 'lista em ordem');
     await page.click('#go-merge');
     const r = await baixar(page, 'merge');
-    expect(r.nome).toBe('meus documentos.pdf');
+    expect(r.nome).toBe('meus-documentos.pdf');
     expect(await larguras(r.bytes)).toEqual([595, 500, 510, 520, 530, 540, 595]);
     expect(erros).toEqual([]);
   });
