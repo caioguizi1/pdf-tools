@@ -161,6 +161,26 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 .dlg .db button{border:0;background:none;color:var(--acc);font-size:17px;min-height:44px;cursor:pointer}
 .dlg .db button+button{border-left:.5px solid var(--sep);font-weight:600}
 
+/* tela inicial: cartões */
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}
+.card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:0;padding:16px 16px 18px;border-radius:20px;text-decoration:none;color:var(--ink);
+  background:color-mix(in srgb,var(--c) 13%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 22%,transparent);transition:transform .15s}
+.card:active{transform:scale(.97)}
+.card .tile{width:42px;height:42px;border-radius:12px;margin-bottom:14px;box-shadow:0 4px 12px color-mix(in srgb,var(--c) 35%,transparent)}
+.card .tile .ic{width:23px;height:23px}
+.card .ct{font-size:17px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.card .cd{font-size:13px;color:var(--ink2);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.card .go{position:absolute;top:18px;right:16px;width:16px;height:16px;color:color-mix(in srgb,var(--c) 70%,var(--ink2));stroke-width:2.4}
+.card.wide{grid-column:1/-1;min-height:0;flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:14px;padding:18px 16px}
+.card.wide .tile{margin:0;width:50px;height:50px;border-radius:14px}
+.card.wide .tile .ic{width:27px;height:27px}
+.card.wide .ct{margin:0;font-size:19px;flex:1 1 60%}
+.card.wide .cd{flex-basis:100%;padding-left:64px;margin-top:-22px}
+.card.wide .go{top:50%;transform:translateY(-50%)}
+:root[data-theme=light] .card{background:color-mix(in srgb,var(--c) 9%,#fff);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 16%,transparent),0 1px 2px rgba(0,0,0,.04)}
+:root[data-theme=dark] .card{background:color-mix(in srgb,var(--c) 16%,#0b0b0c)}
+[data-icons=emoji] .card .tile{background:color-mix(in srgb,var(--c) 22%,transparent);box-shadow:none}
+[data-icons=emoji] .card .tile .emo{font-size:24px}
 .about{color:var(--ink2);font-size:13px;text-align:center;margin-top:28px;line-height:1.5}
 @media (min-width:700px){.large{margin-top:28px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -191,6 +211,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a1 1 0 0 0-1-1h-1"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-stamp" viewBox="0 0 24 24"><path d="M5 21h14"/><path d="M6 17.5h12V15a2 2 0 0 0-2-2h-2.5v-2.2a3.2 3.2 0 1 0-3 0V13H8a2 2 0 0 0-2 2z"/></symbol>
   <symbol id="i-all" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
 </svg>
 
@@ -207,26 +228,42 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 <section class="view" id="v-home">
   <h1 class="large">PDF</h1>
   <p class="lead"><svg class="ic"><use href="#i-shield"/></svg>Tudo roda no seu aparelho. Nada é enviado.</p>
-
-  <div class="gh">Segurança</div>
-  <div class="group">
-    <a class="row" href="#unlock"><span class="tile" style="--c:#ff9500"><svg class="ic"><use href="#i-unlock"/></svg><span class="emo">🔓</span></span><span class="tx"><div class="tt">Tirar senha</div><div class="ds">Faturas e extratos protegidos</div></span><svg class="ic chev"><use href="#i-chev"/></svg></a>
-    <a class="row" href="#protect"><span class="tile" style="--c:#ff3b30"><svg class="ic"><use href="#i-lock"/></svg><span class="emo">🔒</span></span><span class="tx"><div class="tt">Colocar senha</div><div class="ds">Proteja antes de enviar</div></span><svg class="ic chev"><use href="#i-chev"/></svg></a>
-  </div>
-
-  <div class="gh">Editar</div>
-  <div class="group">
-    <a class="row" href="#merge"><span class="tile" style="--c:#007aff"><svg class="ic"><use href="#i-merge"/></svg><span class="emo">📎</span></span><span class="tx"><div class="tt">Juntar PDFs</div><div class="ds">Vários arquivos em um só</div></span><svg class="ic chev"><use href="#i-chev"/></svg></a>
-    <a class="row" href="#organize"><span class="tile" style="--c:#5856d6"><svg class="ic"><use href="#i-grid"/></svg><span class="emo">🗂️</span></span><span class="tx"><div class="tt">Organizar páginas</div><div class="ds">Girar, excluir, reordenar e extrair</div></span><svg class="ic chev"><use href="#i-chev"/></svg></a>
-    <a class="row" href="#compress"><span class="tile" style="--c:#8e8e93"><svg class="ic"><use href="#i-compress"/></svg><span class="emo">🗜️</span></span><span class="tx"><div class="tt">Comprimir</div><div class="ds">Deixar o arquivo mais leve</div></span><svg class="ic chev"><use href="#i-chev"/></svg></a>
-  </div>
-
-  <div class="gh">Converter</div>
-  <div class="group">
-    <a class="row" href="#word"><span class="tile" style="--c:#2b62d9"><svg class="ic"><use href="#i-word"/></svg><span class="emo">📝</span></span><span class="tx"><div class="tt">PDF para Word</div><div class="ds">Gera um .docx editável</div></span><svg class="ic chev"><use href="#i-chev"/></svg></a>
-    <a class="row" href="#images"><span class="tile" style="--c:#00a3bf"><svg class="ic"><use href="#i-image"/></svg><span class="emo">🖼️</span></span><span class="tx"><div class="tt">Fotos para PDF</div><div class="ds">Documentos fotografados viram PDF</div></span><svg class="ic chev"><use href="#i-chev"/></svg></a>
+  <div class="cards">
+    <a class="card" href="#unlock" style="--c:#ff9500"><span class="tile"><svg class="ic"><use href="#i-unlock"/></svg><span class="emo">🔓</span></span><span class="ct">Tirar senha</span><span class="cd">Faturas e extratos</span><svg class="ic go"><use href="#i-chev"/></svg></a>
+    <a class="card" href="#protect" style="--c:#ff3b30"><span class="tile"><svg class="ic"><use href="#i-lock"/></svg><span class="emo">🔒</span></span><span class="ct">Colocar senha</span><span class="cd">Antes de enviar</span><svg class="ic go"><use href="#i-chev"/></svg></a>
+    <a class="card" href="#merge" style="--c:#007aff"><span class="tile"><svg class="ic"><use href="#i-merge"/></svg><span class="emo">📎</span></span><span class="ct">Juntar PDFs</span><span class="cd">Vários em um só</span><svg class="ic go"><use href="#i-chev"/></svg></a>
+    <a class="card" href="#organize" style="--c:#5856d6"><span class="tile"><svg class="ic"><use href="#i-grid"/></svg><span class="emo">🗂️</span></span><span class="ct">Organizar</span><span class="cd">Girar, excluir, extrair</span><svg class="ic go"><use href="#i-chev"/></svg></a>
+    <a class="card" href="#compress" style="--c:#8e8e93"><span class="tile"><svg class="ic"><use href="#i-compress"/></svg><span class="emo">🗜️</span></span><span class="ct">Comprimir</span><span class="cd">Arquivo mais leve</span><svg class="ic go"><use href="#i-chev"/></svg></a>
+    <a class="card" href="#watermark" style="--c:#af52de"><span class="tile"><svg class="ic"><use href="#i-stamp"/></svg><span class="emo">💧</span></span><span class="ct">Marca d'água</span><span class="cd">Proteger documentos</span><svg class="ic go"><use href="#i-chev"/></svg></a>
+    <a class="card" href="#word" style="--c:#2b62d9"><span class="tile"><svg class="ic"><use href="#i-word"/></svg><span class="emo">📝</span></span><span class="ct">PDF para Word</span><span class="cd">Gera .docx editável</span><svg class="ic go"><use href="#i-chev"/></svg></a>
+    <a class="card" href="#images" style="--c:#00a3bf"><span class="tile"><svg class="ic"><use href="#i-image"/></svg><span class="emo">🖼️</span></span><span class="ct">Fotos para PDF</span><span class="cd">Documentos em foto</span><svg class="ic go"><use href="#i-chev"/></svg></a>
   </div>
   <p class="about">Funciona sem internet depois da primeira abertura.</p>
+</section>
+
+<!-- MARCA D'ÁGUA -->
+<section class="view" id="v-watermark" hidden>
+  <div class="gh">Arquivo</div>
+  <div class="group" id="l-watermark"></div>
+  <label class="pick" data-for="watermark"><svg class="ic"><use href="#i-file"/></svg><b>Escolher PDF</b><span>RG, comprovante, holerite…</span><input type="file" accept="application/pdf,.pdf"></label>
+  <div class="gh">Texto</div>
+  <div class="group">
+    <div class="field"><input type="text" id="wm-text" value="CÓPIA" maxlength="80" autocomplete="off" aria-label="Texto da marca d'água" style="padding-left:0"></div>
+    <div class="row plain"><span class="tx"><div class="tt">Incluir data de hoje</div><div class="ds" id="wm-date"></div></span><span class="sw"><input type="checkbox" id="wm-usedate" checked aria-label="Incluir data de hoje"><i></i></span></div>
+  </div>
+  <p class="gf">Dica: diga pra quem é e pra quê. Ex.: "Somente para Imobiliária X – aluguel".</p>
+  <div class="gh">Aparência</div>
+  <div class="group">
+    <div class="optrow"><label>Posição</label><div class="seg" data-opt="wpos"><button data-v="tile" aria-pressed="true">Repetida</button><button data-v="center" aria-pressed="false">No centro</button></div></div>
+    <div class="optrow"><label>Intensidade</label><div class="seg" data-opt="wop"><button data-v="0.14" aria-pressed="false">Leve</button><button data-v="0.24" aria-pressed="true">Média</button><button data-v="0.38" aria-pressed="false">Forte</button></div></div>
+    <div class="optrow"><label>Cor</label><div class="seg" data-opt="wcol"><button data-v="gray" aria-pressed="true">Cinza</button><button data-v="red" aria-pressed="false">Vermelho</button><button data-v="blue" aria-pressed="false">Azul</button></div></div>
+  </div>
+  <div class="gh">Segurança</div>
+  <div class="group"><div class="row plain"><span class="tx"><div class="tt">Dificultar remoção</div><div class="ds">As páginas viram imagem, então a marca não sai com um editor de PDF. O texto deixa de ser selecionável.</div></span><span class="sw"><input type="checkbox" id="wm-flat" checked aria-label="Dificultar remoção"><i></i></span></div></div>
+  <button class="btn" id="go-watermark" disabled>Aplicar marca d'água</button>
+  <div class="status" id="s-watermark"></div>
+  <div class="prog" id="p-watermark" hidden><i></i></div>
+  <div class="result group" id="r-watermark" hidden></div>
 </section>
 
 <!-- TIRAR SENHA -->
@@ -366,7 +403,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/fflate.min.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 <script src="vendor/qpdf.js"></script>
 </body>
 </html>

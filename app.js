@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSAO = '2.0';
+const VERSAO = '3.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const enc = new TextEncoder();
@@ -44,7 +44,7 @@ $$('[data-opt]').forEach(seg => {
 });
 
 /* ================= navegação ================= */
-const TITLES = { home: '', unlock: 'Tirar senha', protect: 'Colocar senha', merge: 'Juntar PDFs', organize: 'Organizar páginas', compress: 'Comprimir', word: 'PDF para Word', images: 'Fotos para PDF', settings: 'Ajustes' };
+const TITLES = { home: '', unlock: 'Tirar senha', protect: 'Colocar senha', merge: 'Juntar PDFs', organize: 'Organizar páginas', compress: 'Comprimir', word: 'PDF para Word', images: 'Fotos para PDF', watermark: 'Marca d\'água', settings: 'Ajustes' };
 let navigated = false;
 function route(){
   const h = location.hash.slice(1); const id = h in TITLES ? h : 'home';
@@ -561,6 +561,52 @@ $('#go-images').addEventListener('click', () => run('images', async () => {
     const bytes = await out.save(); progress('images', null); setStatus('images', '');
     showResult('images', cleanName($('#name-images').value, 'documento') + '.pdf', bytes, plural(iList.length, 'página', 'páginas'));
   } finally { btn.disabled = !iList.length; progress('images', null); }
+}));
+
+/* ================= MARCA D'ÁGUA ================= */
+let wmFile = null;
+const today = () => new Date().toLocaleDateString('pt-BR');
+$('#wm-date').textContent = today();
+const wmText = () => { const t = $('#wm-text').value.trim(); return [t, $('#wm-usedate').checked ? today() : ''].filter(Boolean).join(' · '); };
+const checkWm = () => { $('#go-watermark').disabled = !wmFile || !wmText(); };
+['#wm-text', '#wm-usedate'].forEach(s => $(s).addEventListener('input', checkWm));
+$('#wm-usedate').addEventListener('change', checkWm);
+handlers.watermark = async files => {
+  hideResult('watermark'); const o = await openForEdit(files[0], 'watermark'); if (!o) return; wmFile = o;
+  const l = $('#l-watermark'); l.innerHTML = ''; const row = fileRow(o.name, plural(o.pages, 'página', 'páginas') + ' · ' + fmtSize(o.file.size)); l.appendChild(row); firstThumb(row, o.bytes);
+  pickDone('watermark'); checkWm();
+};
+$('#go-watermark').addEventListener('click', () => run('watermark', async () => {
+  const btn = $('#go-watermark'); btn.disabled = true; hideResult('watermark');
+  try{
+    setStatus('watermark', 'Aplicando…');
+    const doc = await PDFLib.PDFDocument.load(wmFile.bytes, { ignoreEncryption: true });
+    const font = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    const text = [...wmText()].filter(ch => { try{ font.widthOfTextAtSize(ch, 10); return true; }catch(e){ return false; } }).join('').trim() || 'CÓPIA';
+    const col = { gray: PDFLib.rgb(0.35, 0.35, 0.38), red: PDFLib.rgb(0.8, 0.1, 0.1), blue: PDFLib.rgb(0.1, 0.25, 0.75) }[opts.wcol];
+    const op = +opts.wop, tile = opts.wpos === 'tile';
+    for (const page of doc.getPages()){
+      const { width: W, height: H } = page.getSize(); const rot = page.getRotation().angle || 0;
+      const ang = (Math.atan2(H, W) * 180 / Math.PI) * (rot % 180 ? -1 : 1);
+      const th = ang * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th), cx = W / 2, cy = H / 2, diag = Math.hypot(W, H);
+      const put = (u, v, size) => { const w = font.widthOfTextAtSize(text, size), x0 = u - w / 2, y0 = v - size * 0.35;
+        page.drawText(text, { x: cx + x0 * cs - y0 * sn, y: cy + x0 * sn + y0 * cs, size, font, color: col, opacity: op, rotate: PDFLib.degrees(ang) }); };
+      if (tile){
+        const size = Math.max(11, Math.min(22, diag / 38)), w = font.widthOfTextAtSize(text, size), sx = w + size * 4, sy = size * 4.2;
+        let r = 0; for (let v = -diag / 2; v <= diag / 2; v += sy, r++) for (let u = -diag / 2 - (r % 2 ? sx / 2 : 0); u <= diag / 2 + sx; u += sx) put(u, v, size);
+      } else {
+        const w1 = font.widthOfTextAtSize(text, 10); put(0, 0, Math.min(110, Math.max(14, 10 * diag * 0.68 / w1)));
+      }
+    }
+    let bytes = await doc.save();
+    if ($('#wm-flat').checked){
+      const pd = await openPdfJs(bytes);
+      bytes = await rasterize(pd, 2, 0.85, (n, t) => { setStatus('watermark', 'Protegendo página ' + n + ' de ' + t + '…'); progress('watermark', (n - 1) / t); });
+      pd.destroy(); progress('watermark', null);
+    }
+    setStatus('watermark', '');
+    showResult('watermark', baseName(wmFile.name) + '-marca-dagua.pdf', bytes, $('#wm-flat').checked ? 'protegido contra remoção' : plural(wmFile.pages, 'página', 'páginas'));
+  } finally { btn.disabled = false; checkWm(); progress('watermark', null); }
 }));
 
 /* ================= offline ================= */
