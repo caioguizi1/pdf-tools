@@ -11,7 +11,7 @@ App pessoal (PWA) para iPhone e PC. Tudo roda no próprio aparelho: nenhum arqui
 | Comprimir | leve (qpdf, sem perda) ou forte (páginas viram imagem) |
 | PDF para Word | pdf.js + gerador de .docx próprio (fflate) |
 | Marca d'água | texto repetido ou no centro, com data; opção de achatar para dificultar remoção |
-| Fotos para PDF | A4 ou tamanho da foto, com margem |
+| Fotos para PDF | detecta o papel na foto e endireita (perspectiva), ajuste manual dos cantos com lupa, filtros Escaneado e P&B |
 
 Ajustes: tema automático/claro/escuro e ícones ou emoji.
 

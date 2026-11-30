@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSAO = '3.0';
+const VERSAO = '4.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const enc = new TextEncoder();
@@ -498,26 +498,7 @@ $('#go-word').addEventListener('click', () => run('word', async () => {
 
 /* ================= FOTOS PARA PDF ================= */
 const iList = [];
-function renderImages(){
-  const l = $('#l-images'); l.innerHTML = '';
-  iList.forEach((m, i) => {
-    const row = fileRow(m.name, m.w + ' × ' + m.h + ' px', '<img alt="">',
-      '<button class="mini" data-a="up" aria-label="Subir"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
-      '<button class="mini" data-a="down" aria-label="Descer"' + (i === iList.length - 1 ? ' disabled' : '') + '>' + icon('down') + '</button>' +
-      '<button class="mini x" data-a="rm" aria-label="Remover">' + icon('x') + '</button>');
-    row.dataset.i = i; $('img', row).src = m.url; l.appendChild(row);
-  });
-  l.hidden = !iList.length; $('#e-images').hidden = iList.length > 0;
-  $('#go-images').disabled = !iList.length;
-  $('#go-images').textContent = iList.length ? 'Criar PDF com ' + plural(iList.length, 'página', 'páginas') : 'Criar PDF';
-}
-$('#l-images').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; const i = +b.closest('.row').dataset.i;
-  if (b.dataset.a === 'up' && i > 0) [iList[i - 1], iList[i]] = [iList[i], iList[i - 1]];
-  if (b.dataset.a === 'down' && i < iList.length - 1) [iList[i + 1], iList[i]] = [iList[i], iList[i + 1]];
-  if (b.dataset.a === 'rm'){ URL.revokeObjectURL(iList[i].url); iList.splice(i, 1); }
-  hideResult('images'); renderImages();
-});
+optDesc.ifilter = { original: 'Mantém as cores da foto como estão.', cor: 'Clareia o fundo do papel e reforça o texto, como num scanner.', pb: 'Tons de cinza com bastante contraste. Ótimo para texto.' };
 async function decodeImage(file){
   try{ return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
   catch(e){
@@ -526,36 +507,151 @@ async function decodeImage(file){
     finally{ setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
 }
-async function toJpeg(src, maxSide){
-  const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight, k = Math.min(1, maxSide / Math.max(w0, h0));
-  const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
-  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(src, 0, 0, c.width, c.height);
-  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); const w = c.width, h = c.height; c.width = c.height = 0;
-  return { jpg: new Uint8Array(await blob.arrayBuffer()), w, h };
+function drawRotated(src, rot, cap){
+  const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight, k = Math.min(1, cap / Math.max(w0, h0));
+  const w = Math.round(w0 * k), h = Math.round(h0 * k), sw = rot % 180 ? h : w, sh = rot % 180 ? w : h;
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.translate(sw / 2, sh / 2); ctx.rotate(rot * Math.PI / 180); ctx.drawImage(src, -w / 2, -h / 2, w, h);
+  return c;
 }
+function refreshThumb(it){ it.thumb = Scan.warp(it.prev, it.quad, 140, opts.ifilter); }
+const cropLabel = it => Scan.isFull(it.quad) ? 'Foto inteira' : it.edited ? 'Ajustado' : 'Automático';
+function renderImages(){
+  const l = $('#l-images'); l.innerHTML = '';
+  iList.forEach((m, i) => {
+    const row = fileRow(m.name, '', '',
+      '<button class="mini" data-a="up" aria-label="Subir"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
+      '<button class="mini" data-a="down" aria-label="Descer"' + (i === iList.length - 1 ? ' disabled' : '') + '>' + icon('down') + '</button>' +
+      '<button class="mini x" data-a="rm" aria-label="Remover">' + icon('x') + '</button>');
+    row.classList.add('tap'); row.dataset.i = i; row.setAttribute('role', 'button'); row.tabIndex = 0;
+    $('.tt', row).textContent = 'Página ' + (i + 1);
+    const ds = $('.ds', row); ds.innerHTML = '<span class="badge">' + icon('crop') + '<span></span></span>'; $('.badge span', ds).textContent = cropLabel(m);
+    const t = $('.thumb', row); t.innerHTML = ''; if (m.thumb) t.appendChild(m.thumb);
+    l.appendChild(row);
+  });
+  l.hidden = !iList.length; $('#e-images').hidden = iList.length > 0; $('#h-images').hidden = !iList.length;
+  $('#go-images').disabled = !iList.length;
+  $('#go-images').textContent = iList.length ? 'Criar PDF com ' + plural(iList.length, 'página', 'páginas') : 'Criar PDF';
+}
+$('#l-images').addEventListener('click', e => {
+  const row = e.target.closest('.row'); if (!row) return; const i = +row.dataset.i, b = e.target.closest('button');
+  if (!b){ openCrop(i); return; }
+  if (b.dataset.a === 'up' && i > 0) [iList[i - 1], iList[i]] = [iList[i], iList[i - 1]];
+  if (b.dataset.a === 'down' && i < iList.length - 1) [iList[i + 1], iList[i]] = [iList[i], iList[i + 1]];
+  if (b.dataset.a === 'rm') iList.splice(i, 1);
+  hideResult('images'); renderImages();
+});
+$('#l-images').addEventListener('keydown', e => { const row = e.target.closest('.row'); if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); openCrop(+row.dataset.i); } });
+$('[data-opt=ifilter]').addEventListener('click', () => setTimeout(() => { iList.forEach(refreshThumb); renderImages(); hideResult('images'); }, 0));
 handlers.images = async files => {
-  hideResult('images'); let bad = 0;
+  hideResult('images'); let bad = 0, found = 0, added = 0;
   for (const f of files){
-    setStatus('images', 'Lendo ' + f.name + '…');
-    try{ const bmp = await decodeImage(f); iList.push({ file: f, name: f.name, w: bmp.width || bmp.naturalWidth, h: bmp.height || bmp.naturalHeight, url: URL.createObjectURL(f) }); if (bmp.close) bmp.close(); }
-    catch(e){ bad++; }
+    setStatus('images', 'Procurando o papel em ' + f.name + '…');
+    try{
+      const bmp = await decodeImage(f); const prev = drawRotated(bmp, 0, 1100); if (bmp.close) bmp.close();
+      const q = Scan.detect(prev); if (q) found++;
+      const it = { file: f, name: f.name, prev, rot: 0, quad: q || Scan.FULL(), auto: !!q, edited: false };
+      refreshThumb(it); iList.push(it); added++;
+    }catch(e){ console.error(e); bad++; }
   }
-  setStatus('images', bad ? plural(bad, 'arquivo não pôde ser lido', 'arquivos não puderam ser lidos') + '.' : '', bad ? 'bad' : '');
+  const msg = [];
+  if (added) msg.push(found === added ? (added === 1 ? 'Papel detectado.' : 'Papel detectado nas ' + added + ' fotos.') : found ? 'Papel detectado em ' + found + ' de ' + added + ' fotos. Toque nas outras para ajustar.' : 'Não encontrei as bordas do papel. Toque na foto para ajustar.');
+  if (bad) msg.push(plural(bad, 'arquivo não pôde ser lido', 'arquivos não puderam ser lidos') + '.');
+  setStatus('images', msg.join(' '), bad ? 'bad' : '');
   renderImages();
 };
 renderImages();
+
+/* ----- editor de recorte ----- */
+let ed = null;
+const cropEl = $('#crop'), stage = $('#c-stage'), cimg = $('#c-img'), csvg = $('#c-svg'), loupe = $('#c-loupe');
+function openCrop(i){
+  const it = iList[i];
+  ed = { it, prev: it.prev, rot: it.rot, quad: it.quad.map(p => p.slice()), active: -1 };
+  cropEl.hidden = false; document.body.style.overflow = 'hidden';
+  $('#c-msg').textContent = it.auto || it.edited ? 'Arraste os cantos para ajustar.' : 'Não achei o papel sozinho. Arraste os cantos até as bordas da folha.';
+  requestAnimationFrame(layoutCrop);
+}
+function closeCrop(){ cropEl.hidden = true; document.body.style.overflow = ''; ed = null; loupe.hidden = true; }
+function layoutCrop(){
+  if (!ed) return;
+  const r = stage.getBoundingClientRect(), pw = ed.prev.width, ph = ed.prev.height;
+  const sc = Math.min(r.width / pw, r.height / ph), w = pw * sc, h = ph * sc, x = (r.width - w) / 2, y = (r.height - h) / 2;
+  ed.sc = sc; ed.box = { x, y, w, h };
+  cimg.width = pw; cimg.height = ph; cimg.getContext('2d').drawImage(ed.prev, 0, 0);
+  for (const el of [cimg, csvg]) Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  csvg.setAttribute('viewBox', '0 0 ' + pw + ' ' + ph); csvg.setAttribute('preserveAspectRatio', 'none');
+  drawCrop();
+}
+function drawCrop(){
+  const pw = ed.prev.width, ph = ed.prev.height, P = ed.quad.map(([x, y]) => [x * pw, y * ph]);
+  const pts = P.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  $('#c-poly').setAttribute('points', pts);
+  $('#c-shade').setAttribute('d', 'M0 0H' + pw + 'V' + ph + 'H0Z M' + P.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + 'Z');
+  const g = $('#c-h'), r1 = 12 / ed.sc, r2 = 30 / ed.sc;
+  g.innerHTML = P.map((p, i) => '<g class="hd' + (i === ed.active ? ' on' : '') + '"><circle class="hit" cx="' + p[0] + '" cy="' + p[1] + '" r="' + r2 + '"/><circle class="ring" cx="' + p[0] + '" cy="' + p[1] + '" r="' + r1 + '"/></g>').join('');
+}
+function toImg(e){ const r = csvg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+function drawLoupe(){
+  const i = ed.active; if (i < 0){ loupe.hidden = true; return; }
+  const pw = ed.prev.width, ph = ed.prev.height, [nx, ny] = ed.quad[i], x = nx * pw, y = ny * ph;
+  const span = 40 / ed.sc, k = 240 / span, ctx = loupe.getContext('2d');
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 240, 240);
+  ctx.drawImage(ed.prev, x - span / 2, y - span / 2, span, span, 0, 0, 240, 240);
+  ctx.strokeStyle = '#0a84ff'; ctx.lineWidth = 3; ctx.beginPath();
+  ed.quad.forEach(([qx, qy], j) => { const X = (qx * pw - x) * k + 120, Y = (qy * ph - y) * k + 120; j ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.closePath(); ctx.stroke();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(120, 104); ctx.lineTo(120, 136); ctx.moveTo(104, 120); ctx.lineTo(136, 120); ctx.stroke();
+  const left = nx > 0.5 ? 0 : stage.clientWidth - 120;
+  Object.assign(loupe.style, { left: left + 'px', top: '0px' }); loupe.hidden = false;
+}
+stage.addEventListener('pointerdown', e => {
+  if (!ed) return; const [nx, ny] = toImg(e), pw = ed.prev.width, ph = ed.prev.height;
+  let best = -1, bd = Infinity;
+  ed.quad.forEach(([x, y], i) => { const d = Math.hypot((x - nx) * pw * ed.sc, (y - ny) * ph * ed.sc); if (d < bd){ bd = d; best = i; } });
+  if (bd > 48) return;
+  e.preventDefault(); ed.active = best; ed.off = [ed.quad[best][0] - nx, ed.quad[best][1] - ny];
+  stage.setPointerCapture(e.pointerId); drawCrop(); drawLoupe();
+});
+stage.addEventListener('pointermove', e => {
+  if (!ed || ed.active < 0) return; e.preventDefault();
+  const [nx, ny] = toImg(e);
+  ed.quad[ed.active] = [Math.min(1, Math.max(0, nx + ed.off[0])), Math.min(1, Math.max(0, ny + ed.off[1]))];
+  drawCrop(); drawLoupe();
+});
+const endDrag = () => { if (!ed) return; ed.active = -1; drawCrop(); loupe.hidden = true; };
+stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
+addEventListener('resize', () => { if (ed) layoutCrop(); });
+$('#c-cancel').addEventListener('click', closeCrop);
+$('#c-ok').addEventListener('click', () => {
+  const it = ed.it; it.quad = Scan.order(ed.quad); it.prev = ed.prev; it.rot = ed.rot; it.edited = true;
+  refreshThumb(it); closeCrop(); hideResult('images'); renderImages();
+});
+$('#c-rot').addEventListener('click', () => { ed.prev = drawRotated(ed.prev, 90, 4000); ed.rot = (ed.rot + 90) % 360; ed.quad = Scan.rotCW(ed.quad); layoutCrop(); });
+$('#c-auto').addEventListener('click', () => {
+  const q = Scan.detect(ed.prev);
+  if (q){ ed.quad = q; $('#c-msg').textContent = 'Papel detectado.'; } else $('#c-msg').textContent = 'Não encontrei as bordas. Arraste os cantos manualmente.';
+  drawCrop();
+});
+$('#c-full').addEventListener('click', () => { ed.quad = Scan.FULL(); $('#c-msg').textContent = 'Usando a foto inteira.'; drawCrop(); });
+
 $('#go-images').addEventListener('click', () => run('images', async () => {
   const btn = $('#go-images'); btn.disabled = true; hideResult('images');
   try{
     const out = await PDFLib.PDFDocument.create(), m = +opts.imargin, A4 = [595.28, 841.89];
     for (let i = 0; i < iList.length; i++){
+      const it = iList[i];
       setStatus('images', 'Página ' + (i + 1) + ' de ' + iList.length + '…'); progress('images', i / iList.length);
-      const bmp = await decodeImage(iList[i].file); const r = await toJpeg(bmp, 2600); if (bmp.close) bmp.close();
-      const img = await out.embedJpg(r.jpg);
+      await new Promise(r => setTimeout(r, 30));
+      const bmp = await decodeImage(it.file); const full = drawRotated(bmp, it.rot, 3200); if (bmp.close) bmp.close();
+      const pg = Scan.isFull(it.quad) && opts.ifilter === 'original' ? full : Scan.warp(full, it.quad, 2400, opts.ifilter);
+      const blob = await new Promise(r => pg.toBlob(r, 'image/jpeg', opts.ifilter === 'pb' ? 0.8 : 0.85));
+      const W = pg.width, H = pg.height; full.width = full.height = 0; pg.width = pg.height = 0;
+      const img = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
       let pw, ph;
-      if (opts.isize === 'a4'){ [pw, ph] = r.w > r.h ? [A4[1], A4[0]] : A4; }
-      else { const k = 842 / Math.max(r.w, r.h); pw = r.w * k + 2 * m; ph = r.h * k + 2 * m; }
-      const aw = pw - 2 * m, ah = ph - 2 * m, s = Math.min(aw / r.w, ah / r.h), dw = r.w * s, dh = r.h * s;
+      if (opts.isize === 'a4'){ [pw, ph] = W > H ? [A4[1], A4[0]] : A4; }
+      else { const k = 842 / Math.max(W, H); pw = W * k + 2 * m; ph = H * k + 2 * m; }
+      const aw = pw - 2 * m, ah = ph - 2 * m, s = Math.min(aw / W, ah / H), dw = W * s, dh = H * s;
       out.addPage([pw, ph]).drawImage(img, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
     }
     const bytes = await out.save(); progress('images', null); setStatus('images', '');
