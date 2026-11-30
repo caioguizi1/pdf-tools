@@ -34,15 +34,25 @@ test.describe('PDF para Word', () => {
 });
 
 test.describe('Fotos para PDF', () => {
+  test('foto sem papel: o ajuste já abre sozinho para marcar os cantos', async ({ page }, info) => {
+    await abrir(page, 'images');
+    await escolher(page, 'images', 'semPapel.jpg');
+    await expect(page.locator('#crop')).toBeVisible();
+    await expect(page.locator('#c-msg')).toContainText('Não achei o papel');
+    await evidencia(page, info, 'ajuste aberto sozinho');
+    await page.click('#c-cancel');
+    await expect(page.locator('#l-images .row .badge span')).toHaveText('Papel não encontrado');
+  });
+
   test('acha o papel, deixa ajustar os cantos e gera o PDF em A4', { tag: '@safari' }, async ({ page }, info) => {
     const erros = await abrir(page, 'images');
     await escolher(page, 'images', ['mesa.jpg', 'claro.jpg', 'semPapel.jpg']);
-    await expect(page.locator('#s-images')).toHaveText('Papel detectado em 2 de 3 fotos. Toque nas outras para ajustar.', { timeout: 20_000 });
+    await expect(page.locator('#s-images')).toHaveText('Papel detectado em 2 de 3 fotos. Use Recortar nas outras.', { timeout: 20_000 });
     const rows = page.locator('#l-images .row');
-    await expect(rows.locator('.badge span')).toHaveText(['Automático', 'Automático', 'Foto inteira']);
+    await expect(rows.locator('.badge span')).toHaveText(['Recorte automático', 'Recorte automático', 'Papel não encontrado']);
     await evidencia(page, info, 'lista com recorte automático');
     // abre o ajuste da 1ª e arrasta um canto (a lupa aparece durante o arraste)
-    await rows.nth(0).locator('.tx').click();
+    await rows.nth(0).getByRole('button', { name: 'Recortar', exact: true }).click();
     await expect(page.locator('#crop')).toBeVisible();
     await expect(page.locator('#c-msg')).toHaveText('Arraste os cantos para ajustar.');
     // prévia: a página pronta, e a aparência muda ali mesmo (e na tela de fora)
@@ -71,9 +81,9 @@ test.describe('Fotos para PDF', () => {
     await expect(page.locator('#c-loupe')).toBeHidden();
     expect(box.width).toBeGreaterThan(200);
     await page.click('#c-ok');
-    await expect(rows.nth(0).locator('.badge span')).toHaveText('Ajustado');
+    await expect(rows.nth(0).locator('.badge span')).toHaveText('Recorte ajustado');
     // a 3ª (sem papel): "Automático" não acha nada e avisa; Foto inteira continua
-    await rows.nth(2).locator('.tx').click();
+    await rows.nth(2).locator('.fthumb').click(); // tocar na miniatura também abre
     await expect(page.locator('#c-msg')).toContainText('Não achei o papel');
     await page.click('#c-auto'); await expect(page.locator('#c-msg')).toContainText('Não encontrei as bordas');
     await page.click('#c-cancel');
@@ -101,7 +111,7 @@ test.describe('Fotos para PDF', () => {
     await abrir(page, 'images');
     await escolher(page, 'images', 'mesa.jpg');
     await expect(page.locator('#s-images')).toHaveText('Papel detectado.', { timeout: 20_000 });
-    await page.locator('#l-images .row .tx').click();
+    await page.locator('#l-images .row').getByRole('button', { name: 'Recortar', exact: true }).click();
     await page.click('#c-rot'); await page.click('#c-ok');
     await page.locator('[data-opt=isize] [data-v=foto]').click();
     await page.locator('[data-opt=ifilter] [data-v=pb]').click();

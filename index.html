@@ -239,6 +239,20 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 .vacts button+button{border-left:.5px solid var(--sep)}
 .vacts button:only-child{grid-column:1/-1}
 .vacts .ic{width:20px;height:20px}
+
+/* lista de fotos */
+.row.foto{align-items:center;gap:12px;padding:10px 12px}
+.row.foto+.row.foto::before{left:12px}
+.fthumb{position:relative;width:54px;height:70px;flex:none;border:0;padding:0;border-radius:6px;background:var(--fill);cursor:pointer;display:grid;place-items:center;box-shadow:0 0 0 .5px var(--sep)}
+.fthumb canvas{max-width:100%;max-height:100%;border-radius:4px;display:block}
+.fbadge{position:absolute;right:-6px;bottom:-6px;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 2px var(--card)}
+.fbadge .ic{width:13px;height:13px;stroke-width:2.4}
+.row.foto .tx{display:grid;gap:2px;justify-items:start}
+.row.foto .ds{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.recortar{margin-top:5px;border:0;border-radius:999px;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc);font-size:14px;font-weight:600;min-height:32px;padding:0 12px 0 10px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.recortar .ic{width:16px;height:16px;stroke-width:2.2}
+.ord{display:grid;gap:4px;flex:none}
+.ord .mini{width:34px;height:32px}
 .about{color:var(--ink2);font-size:13px;text-align:center;margin-top:28px;line-height:1.5}
 @media (min-width:700px){.large{margin-top:28px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -426,7 +440,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
   <div class="group" id="l-images"></div>
   <p class="empty" id="e-images">Fotografe o documento sobre uma mesa ou fundo escuro. O papel é recortado e endireitado sozinho.</p>
   <label class="pick small" data-for="images" style="margin-top:10px"><svg class="ic"><use href="#i-plus"/></svg><b>Adicionar fotos</b><span></span><input type="file" accept="image/*" multiple></label>
-  <p class="gf" id="h-images" hidden>Toque numa foto para ajustar o recorte.</p>
+  <p class="gf" id="h-images" hidden>O recorte já vem feito. Toque em Recortar para conferir ou mudar os cantos.</p>
   <div class="gh">Aparência</div>
   <div class="group"><div class="optrow">
     <div class="seg" data-opt="ifilter"><button data-v="original" aria-pressed="false">Original</button><button data-v="cor" aria-pressed="true">Escaneado</button><button data-v="pb" aria-pressed="false" aria-label="Preto e branco">P&amp;B</button></div>
@@ -497,9 +511,9 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/fflate.min.js"></script>
-<script src="nucleo.js?v=4.2.0"></script>
-<script src="scan.js?v=4.2.0"></script>
-<script src="app.js?v=4.2.0"></script>
+<script src="nucleo.js?v=4.2.1"></script>
+<script src="scan.js?v=4.2.1"></script>
+<script src="app.js?v=4.2.1"></script>
 <script src="vendor/qpdf.js"></script>
 </body>
 </html>

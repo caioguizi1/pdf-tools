@@ -508,18 +508,20 @@ function drawRotated(src, rot, cap){
   return c;
 }
 function refreshThumb(it){ it.thumb = Scan.warp(it.prev, it.quad, 140, opts.ifilter); }
-const cropLabel = it => Scan.isFull(it.quad) ? 'Foto inteira' : it.edited ? 'Ajustado' : 'Automático';
+const cropLabel = it => Scan.isFull(it.quad) ? (it.auto || it.edited ? 'Foto inteira' : 'Papel não encontrado') : it.edited ? 'Recorte ajustado' : 'Recorte automático';
 function renderImages(){
   const l = $('#l-images'); l.innerHTML = '';
   iList.forEach((m, i) => {
-    const row = fileRow(m.name, '', '',
-      '<button class="mini" data-a="up" aria-label="Subir"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
-      '<button class="mini" data-a="down" aria-label="Descer"' + (i === iList.length - 1 ? ' disabled' : '') + '>' + icon('down') + '</button>' +
-      '<button class="mini x" data-a="rm" aria-label="Remover">' + icon('x') + '</button>');
-    row.classList.add('tap'); row.dataset.i = i; row.setAttribute('role', 'button'); row.tabIndex = 0;
+    const row = document.createElement('div'); row.className = 'row plain foto'; row.dataset.i = i;
+    row.innerHTML = '<button type="button" class="fthumb" data-a="crop" aria-label="Recortar a página ' + (i + 1) + '"><span class="fbadge">' + icon('crop') + '</span></button>' +
+      '<span class="tx"><div class="tt"></div><div class="ds"><span class="badge"><span></span></span></div>' +
+      '<button type="button" class="recortar" data-a="crop">' + icon('crop') + 'Recortar</button></span>' +
+      '<span class="ord"><button class="mini" data-a="up" aria-label="Subir"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
+      '<button class="mini" data-a="down" aria-label="Descer"' + (i === iList.length - 1 ? ' disabled' : '') + '>' + icon('down') + '</button></span>' +
+      '<button class="mini x" data-a="rm" aria-label="Remover">' + icon('x') + '</button>';
     $('.tt', row).textContent = 'Página ' + (i + 1);
-    const ds = $('.ds', row); ds.innerHTML = '<span class="badge">' + icon('crop') + '<span></span></span>'; $('.badge span', ds).textContent = cropLabel(m);
-    const t = $('.thumb', row); t.innerHTML = ''; if (m.thumb) t.appendChild(m.thumb);
+    $('.badge span', row).textContent = cropLabel(m);
+    if (m.thumb) $('.fthumb', row).prepend(m.thumb);
     l.appendChild(row);
   });
   l.hidden = !iList.length; $('#e-images').hidden = iList.length > 0; $('#h-images').hidden = !iList.length;
@@ -527,14 +529,13 @@ function renderImages(){
   $('#go-images').textContent = iList.length ? 'Criar PDF com ' + plural(iList.length, 'página', 'páginas') : 'Criar PDF';
 }
 $('#l-images').addEventListener('click', e => {
-  const row = e.target.closest('.row'); if (!row) return; const i = +row.dataset.i, b = e.target.closest('button');
-  if (!b){ openCrop(i); return; }
+  const b = e.target.closest('button'), row = e.target.closest('.row'); if (!b || !row) return; const i = +row.dataset.i;
+  if (b.dataset.a === 'crop'){ openCrop(i); return; }
   if (b.dataset.a === 'up' && i > 0) [iList[i - 1], iList[i]] = [iList[i], iList[i - 1]];
   if (b.dataset.a === 'down' && i < iList.length - 1) [iList[i + 1], iList[i]] = [iList[i], iList[i + 1]];
   if (b.dataset.a === 'rm') iList.splice(i, 1);
   hideResult('images'); renderImages();
 });
-$('#l-images').addEventListener('keydown', e => { const row = e.target.closest('.row'); if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); openCrop(+row.dataset.i); } });
 $('[data-opt=ifilter]').addEventListener('click', () => setTimeout(() => { iList.forEach(refreshThumb); renderImages(); hideResult('images'); }, 0));
 handlers.images = async files => {
   hideResult('images'); let bad = 0, found = 0, added = 0;
@@ -548,10 +549,11 @@ handlers.images = async files => {
     }catch(e){ console.error(e); bad++; }
   }
   const msg = [];
-  if (added) msg.push(found === added ? (added === 1 ? 'Papel detectado.' : 'Papel detectado nas ' + added + ' fotos.') : found ? 'Papel detectado em ' + found + ' de ' + added + ' fotos. Toque nas outras para ajustar.' : 'Não encontrei as bordas do papel. Toque na foto para ajustar.');
+  if (added) msg.push(found === added ? (added === 1 ? 'Papel detectado.' : 'Papel detectado nas ' + added + ' fotos.') : found ? 'Papel detectado em ' + found + ' de ' + added + ' fotos. Use Recortar nas outras.' : 'Não encontrei as bordas do papel. Marque os cantos da folha.');
   if (bad) msg.push(plural(bad, 'arquivo não pôde ser lido', 'arquivos não puderam ser lidos') + '.');
   setStatus('images', msg.join(' '), bad ? 'bad' : '');
   renderImages();
+  if (added === 1 && !found) openCrop(iList.length - 1); // não achou o papel: já abre para marcar os cantos
 };
 renderImages();
 
