@@ -25,10 +25,8 @@ function applyLook(){
 if (mq.addEventListener) mq.addEventListener('change', applyLook); else if (mq.addListener) mq.addListener(applyLook);
 $$('[data-set]').forEach(seg => seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; store.set(seg.dataset.set, b.dataset.v); applyLook(); }));
 applyLook();
-$('#ver').textContent = 'Versão ' + N.VERSAO;
-{ const ul = $('#versoes'); N.VERSOES.forEach(x => { const li = document.createElement('div'); li.className = 'row plain';
-    li.innerHTML = '<span class="tx"><div class="tt"></div><div class="ds"></div></span>';
-    $('.tt', li).textContent = 'v' + x.v + (x.v === N.VERSAO ? ' · atual' : ''); $('.ds', li).textContent = x.data + ' · ' + x.nota; ul.appendChild(li); }); }
+$('#ver').textContent = 'Papelada ' + N.VERSAO; // o histórico de versões fica no GitHub (README e releases)
+document.body.classList.add('primeira'); setTimeout(() => document.body.classList.remove('primeira'), 1400); // entrada só na abertura
 
 /* opções segmentadas das ferramentas */
 const opts = {};
@@ -71,9 +69,11 @@ function route(){
     if (on && antes != null && antes !== id){ void v.offsetWidth; v.classList.add(volta ? 'in-b' : 'in-f'); } });
   const raiz = id in RAIZ || id === 'edit';
   $('#back').hidden = raiz; $('#navtitle').textContent = TITLES[id];
+  $('#edit-home').hidden = id !== 'home'; $('#edit-ok').hidden = id !== 'edit';
   $('#nav').classList.toggle('clear', raiz);
   $('#tabbar').classList.toggle('off', !(id in RAIZ));
   $('#tab-home').toggleAttribute('aria-current', id === 'home'); $('#tab-set').toggleAttribute('aria-current', id === 'settings');
+  if (id in RAIZ) requestAnimationFrame(lente);
   if (id === 'home') renderHome();
   if (id === 'edit') renderEdit();
   window.scrollTo(0, 0); onScroll();
@@ -85,6 +85,57 @@ $('#back').addEventListener('click', () => { if (navigated) history.back(); else
 $('#tab-home').addEventListener('click', e => { e.preventDefault(); if (atual !== 'home'){ history.replaceState(null, '', location.pathname); route(); } });
 const onScroll = () => $('#nav').classList.toggle('line', scrollY > 4);
 addEventListener('scroll', onScroll, { passive: true });
+
+/* ================= vidro que segue o dedo =================
+   Barra de baixo: a "lente" fica sob a aba atual; arrastando o dedo pela barra ela acompanha (sem atraso),
+   cresce um pouco e, ao soltar, abre a aba mais perto. Mesmo jeito do Fluxo / iOS 26.
+   Controles segmentados: a pílula desliza até a opção tocada e também pode ser arrastada. */
+const tabbar = $('#tabbar'), lenteEl = $('.lente', tabbar);
+const abas = () => [$('#tab-home'), $('#tab-set')];
+function lente(){ const a = abas().find(x => x.hasAttribute('aria-current')); if (!a) return; lenteEl.style.transform = 'translateX(' + a.offsetLeft + 'px)'; }
+let tb = null, tbClique = 0;
+tabbar.addEventListener('pointerdown', e => { if (e.target.closest('.plus') || e.button > 0) return; tb = { x0: e.clientX, ativo: false }; });
+tabbar.addEventListener('pointermove', e => {
+  if (!tb) return;
+  if (!tb.ativo){ if (Math.abs(e.clientX - tb.x0) < 8) return; tb.ativo = true; try{ tabbar.setPointerCapture(e.pointerId); }catch(_){} tabbar.classList.add('arrastando'); }
+  const r = tabbar.getBoundingClientRect(), [a1, a2] = abas(), w = a1.offsetWidth, x = e.clientX - r.left;
+  const pos = Math.max(a1.offsetLeft, Math.min(a2.offsetLeft, x - w / 2)); lenteEl.style.transform = 'translateX(' + pos + 'px)';
+  const alvo = Math.abs(a1.offsetLeft + w / 2 - x) <= Math.abs(a2.offsetLeft + w / 2 - x) ? a1 : a2;
+  abas().forEach(t => t.classList.toggle('alvo', t === alvo)); tb.alvo = alvo;
+});
+const fimTab = cancelar => { if (!tb) return; const s = tb; tb = null; if (!s.ativo) return; tbClique = performance.now();
+  tabbar.classList.remove('arrastando'); abas().forEach(t => t.classList.remove('alvo'));
+  if (!cancelar && s.alvo && !s.alvo.hasAttribute('aria-current')) s.alvo.click(); else lente(); };
+tabbar.addEventListener('pointerup', () => fimTab(false)); tabbar.addEventListener('pointercancel', () => fimTab(true));
+tabbar.addEventListener('click', e => { if (performance.now() - tbClique < 350 && e.isTrusted){ e.preventDefault(); e.stopPropagation(); } }, true); // o clique que o navegador gera ao soltar o arrasto
+addEventListener('resize', () => requestAnimationFrame(lente));
+
+function pilula(seg, semAnim){
+  let p = $('.pilula', seg); if (!p){ p = document.createElement('span'); p.className = 'pilula'; p.setAttribute('aria-hidden', 'true'); seg.prepend(p); }
+  const b = $('button[aria-pressed=true]', seg); if (!b || !seg.offsetWidth){ p.style.opacity = b ? '0' : '0'; return; }
+  if (semAnim) seg.classList.add('sem-anim');
+  p.style.opacity = '1'; p.style.width = b.offsetWidth + 'px'; p.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+  if (semAnim) requestAnimationFrame(() => seg.classList.remove('sem-anim'));
+}
+const segs = $$('.seg');
+const roSeg = new ResizeObserver(es => es.forEach(x => pilula(x.target, true)));
+const moSeg = new MutationObserver(ms => new Set(ms.map(m => m.target.closest('.seg'))).forEach(s => s && pilula(s)));
+segs.forEach(s => { pilula(s, true); roSeg.observe(s); moSeg.observe(s, { attributes: true, attributeFilter: ['aria-pressed'], subtree: true }); });
+let sg = null;
+document.addEventListener('pointerdown', e => { const s = e.target.closest('.seg'); if (!s || e.button > 0) return; sg = { s, x0: e.clientX, y0: e.clientY, ativo: false }; });
+document.addEventListener('pointermove', e => {
+  if (!sg) return; const { s } = sg;
+  if (!sg.ativo){ if (Math.abs(e.clientY - sg.y0) > 10){ sg = null; return; } if (Math.abs(e.clientX - sg.x0) < 8) return; sg.ativo = true; s.classList.add('arrastando'); try{ s.setPointerCapture(e.pointerId); }catch(_){} }
+  const r = s.getBoundingClientRect(), bs = $$('button', s), p = $('.pilula', s), x = e.clientX - r.left;
+  const alvo = bs.reduce((m, b) => Math.abs(b.offsetLeft + b.offsetWidth / 2 - x) < Math.abs(m.offsetLeft + m.offsetWidth / 2 - x) ? b : m, bs[0]);
+  const pos = Math.max(bs[0].offsetLeft, Math.min(bs[bs.length - 1].offsetLeft + bs[bs.length - 1].offsetWidth - alvo.offsetWidth, x - alvo.offsetWidth / 2));
+  p.style.width = alvo.offsetWidth + 'px'; p.style.transform = 'translateX(' + pos + 'px)'; sg.alvo = alvo;
+});
+const fimSeg = () => { if (!sg) return; const s = sg; sg = null; if (!s.ativo) return; s.s.classList.remove('arrastando');
+  s.supr = performance.now(); segSupr = s.supr;
+  if (s.alvo && s.alvo.getAttribute('aria-pressed') !== 'true') s.alvo.click(); else pilula(s.s); };
+let segSupr = 0;
+document.addEventListener('pointerup', fimSeg); document.addEventListener('pointercancel', fimSeg);
 
 /* ================= início (destaque + lista) e Editar início ================= */
 const PREF_INICIO = 'pdf.inicio';

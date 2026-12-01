@@ -44,7 +44,7 @@ for (const { v, nota } of versoes) {
   if (!temTag) {
     console.log(`tag ${tag} → ${c.slice(0, 7)}`);
     if (!DRY) {
-      sh('git', ['tag', '-a', tag, c, '-m', `Ferramentas PDF ${tag}\n\n${nota}`]);
+      sh('git', ['tag', '-a', tag, c, '-m', `Papelada ${tag}\n\n${nota}`]);
       sh('git', ['push', 'origin', `refs/tags/${tag}`]);
     }
     tags++;
@@ -52,7 +52,7 @@ for (const { v, nota } of versoes) {
   const temRel = !!tenta('gh', ['release', 'view', tag, '--json', 'tagName']);
   if (!temRel) {
     console.log(`release ${tag}`);
-    if (!DRY) sh('gh', ['release', 'create', tag, '--verify-tag', '--title', `Ferramentas PDF ${tag}`, '--notes', nota, `--latest=${v === ultima}`]);
+    if (!DRY) sh('gh', ['release', 'create', tag, '--verify-tag', '--title', `Papelada ${tag}`, '--notes', nota, `--latest=${v === ultima}`]);
     rels++;
   }
 }

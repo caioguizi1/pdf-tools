@@ -2,17 +2,17 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="PDF">
+<meta name="apple-mobile-web-app-title" content="Papelada">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
-<title>PDF</title>
+<title>Papelada</title>
 <script>try{var t=localStorage.getItem('pdf.tema')||'auto',d=t==='escuro'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.dataset.icons=localStorage.getItem('pdf.icones')||'pro';document.querySelector('meta[name=theme-color]').content=d?'#000000':'#eef0f5'}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <style>
 /* VOICE: app nativo de iPhone, Liquid Glass — vidro translúcido sobre um brilho de cor no preto
@@ -34,9 +34,11 @@
   --amb-o:.5;color-scheme:dark
 }
 *{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%;background:var(--bg)}
-body{margin:0;background:transparent;color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Inter,sans-serif;-webkit-tap-highlight-color:transparent;overflow-x:clip;-webkit-font-smoothing:antialiased}
+html{-webkit-text-size-adjust:100%;background:var(--bg);touch-action:manipulation;overscroll-behavior:none}
+body{margin:0;background:transparent;color:var(--ink);overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Inter,sans-serif;-webkit-tap-highlight-color:transparent;overflow-x:clip;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit}
+input,textarea{-webkit-user-select:text;user-select:text}
+img,canvas,svg,a{-webkit-user-drag:none}
 [hidden]{display:none!important}
 .ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -63,20 +65,20 @@ button{font:inherit;color:inherit}
 .navb{display:flex;align-items:center;gap:2px;min-height:44px;min-width:44px;padding:0 8px;border:0;background:none;color:var(--acc);font-size:17px;cursor:pointer;border-radius:10px}
 .navb .ic{width:24px;height:24px;stroke-width:2.2}
 #back{grid-column:1;justify-self:start}
-#navr{grid-column:3;justify-self:end}
+#navr{grid-column:3;justify-self:end;display:flex}
+.navb.forte{font-weight:600}
 
-main{max-width:640px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) calc(118px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+main{max-width:640px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) calc(100px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .view.tool{padding-bottom:16px}
 
 /* títulos */
-.hhead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:8px 4px 2px}
+.hhead{margin:2px 4px 0}
 .large{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.01em;margin:0}
-.lead{color:var(--ink2);font-size:14.5px;margin:4px 4px 4px;display:flex;align-items:center;gap:6px}
-.lead .ic{width:16px;height:16px;color:var(--ok)}
+.marca{font-family:ui-rounded,"SF Pro Rounded","Nunito",-apple-system,system-ui,sans-serif;font-size:38px;font-weight:800;letter-spacing:-.025em;background:linear-gradient(100deg,var(--ink) 30%,color-mix(in srgb,var(--ink) 55%,#00a3bf));-webkit-background-clip:text;background-clip:text;color:transparent}
 .pill{border:1px solid var(--edge);background:var(--glass);box-shadow:inset 0 1px 0 var(--hi);color:var(--acc);border-radius:999px;min-height:36px;padding:0 16px;font-size:15px;font-weight:600;cursor:pointer}
-.gh{font-size:13px;color:var(--ink2);text-transform:uppercase;letter-spacing:.03em;margin:24px 16px 8px}
+.gh{font-size:15px;font-weight:600;color:var(--ink2);margin:24px 14px 8px}
 .gf{font-size:13px;color:var(--ink2);margin:8px 16px 0;line-height:1.4}
-.about{color:var(--ink2);font-size:13px;text-align:center;margin-top:26px;line-height:1.5}
+.about{color:var(--ink3);font-size:12.5px;text-align:center;margin-top:28px}
 
 /* listas agrupadas */
 .group{border-radius:22px;overflow:hidden}
@@ -98,7 +100,7 @@ a.row:active,button.row:active{background:var(--fill)}
 [data-icons=emoji] .tile .emo{display:block}
 
 /* início: cartões em destaque + lista */
-.feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+.feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
 .card{display:flex;flex-direction:column;gap:3px;min-height:124px;padding:15px 15px 16px;border-radius:26px;color:var(--ink);text-decoration:none;overflow:hidden}
 .card .tile{width:46px;height:46px;border-radius:14px;margin-bottom:auto}
 .card .tile .ic{width:24px;height:24px}
@@ -115,7 +117,7 @@ a.row:active,button.row:active{background:var(--fill)}
 .list .tile{width:36px;height:36px;border-radius:11px}
 .press{transition:transform .18s cubic-bezier(.3,.7,.4,1),opacity .18s}
 .press:active{transform:scale(.97)}
-.home .card,.home .li{animation:rise .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--n,0) * 32ms)}
+.primeira .home .card,.primeira .home .li{animation:rise .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--n,0) * 32ms)}
 @keyframes rise{from{opacity:0;transform:translateY(12px) scale(.985)}}
 
 /* editar início */
@@ -131,14 +133,18 @@ a.row:active,button.row:active{background:var(--fill)}
 .ehint .ic{color:var(--acc)}
 
 /* barra de baixo (início e ajustes) */
-.tabbar{position:fixed;z-index:8;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px;border-radius:999px;border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--hi),0 12px 34px rgba(0,0,0,.3);transition:transform .35s cubic-bezier(.2,.9,.25,1),opacity .25s}
+.tabbar{position:fixed;z-index:8;left:50%;bottom:max(10px,calc(env(safe-area-inset-bottom) - 8px));transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px;touch-action:none;border-radius:999px;border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--hi),0 12px 34px rgba(0,0,0,.3);transition:transform .35s cubic-bezier(.2,.9,.25,1),opacity .25s}
 .tabbar.off{transform:translate(-50%,140%);opacity:0;pointer-events:none}
-.tabbar a{display:grid;justify-items:center;gap:1px;font-size:10.5px;font-weight:600;color:var(--ink2);width:92px;padding:6px 0 5px;border-radius:999px;text-decoration:none;transition:background .2s,color .2s}
+.tabbar a{position:relative;z-index:1;display:grid;justify-items:center;gap:1px;font-size:10.5px;font-weight:600;color:var(--ink2);width:92px;padding:6px 0 5px;border-radius:999px;text-decoration:none;transition:color .2s}
+.tabbar .lente{position:absolute;z-index:0;top:6px;left:0;width:92px;height:calc(100% - 12px);border-radius:999px;background:var(--fill);box-shadow:inset 0 1px 0 var(--hi);transition:transform .42s cubic-bezier(.32,1.25,.5,1),scale .25s,background .2s;pointer-events:none}
+.tabbar.arrastando .lente{transition:none;scale:1.12;background:color-mix(in srgb,var(--acc) 18%,var(--fill));box-shadow:inset 0 1px 0 var(--hi),0 6px 18px rgba(0,0,0,.3)}
+.tabbar.arrastando a[aria-current]:not(.alvo){color:var(--ink2)}
+.tabbar.arrastando a.alvo{color:var(--acc)}
 .tabbar a .ic{width:23px;height:23px}
-.tabbar a[aria-current=page]{color:var(--acc);background:var(--fill)}
-.plus{position:relative;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#fff;margin:0 6px;cursor:pointer;background:linear-gradient(160deg,#4ea6ff,#0a6cff);box-shadow:0 8px 22px rgba(10,132,255,.5),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 0 rgba(0,0,0,.12);transition:transform .2s}
+.tabbar a[aria-current]{color:var(--acc)}
+.plus{position:relative;z-index:1;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;color:#fff;margin:0 6px;cursor:pointer;background:linear-gradient(165deg,#2f8cff,#0a6ad9);box-shadow:0 3px 10px rgba(10,106,217,.28),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .2s cubic-bezier(.2,.9,.3,1.3)}
 .plus:active{transform:scale(.92)}
-.plus .ic{width:28px;height:28px;stroke-width:2.4}
+.plus .ic{width:26px;height:26px;stroke-width:2.3}
 .plus input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
 /* escolher arquivo */
@@ -162,10 +168,14 @@ a.row:active,button.row:active{background:var(--fill)}
 .mini.x{color:var(--bad)}
 
 /* controles */
-.seg{display:flex;background:var(--fill);border-radius:11px;padding:2px;gap:2px}
-.seg button{flex:1;border:0;background:transparent;border-radius:9px;min-height:36px;font-size:14px;font-weight:500;cursor:pointer;padding:4px 6px;transition:background .2s,box-shadow .2s}
-.seg button[aria-pressed=true]{background:var(--glass-s);box-shadow:0 1px 4px rgba(0,0,0,.14),inset 0 1px 0 var(--hi);font-weight:600}
-:root[data-theme=light] .seg button[aria-pressed=true]{background:#fff}
+.seg{position:relative;display:flex;background:var(--fill);border-radius:11px;padding:2px;gap:2px;touch-action:pan-y}
+.seg button{position:relative;z-index:1;flex:1;border:0;background:transparent;border-radius:9px;min-height:36px;font-size:14px;font-weight:500;cursor:pointer;padding:4px 6px;transition:color .2s,font-weight .2s}
+.seg button[aria-pressed=true]{font-weight:600}
+.seg .pilula{position:absolute;z-index:0;top:2px;bottom:2px;left:0;border-radius:9px;background:var(--glass-s);box-shadow:0 1px 4px rgba(0,0,0,.14),inset 0 1px 0 var(--hi);transition:transform .38s cubic-bezier(.32,1.2,.5,1),width .3s,scale .2s;pointer-events:none}
+:root[data-theme=light] .seg .pilula{background:#fff}
+.seg.arrastando .pilula{transition:none;scale:1.05}
+.seg.sem-anim .pilula{transition:none}
+.cseg .pilula{background:#636366!important;box-shadow:none}
 .optrow{padding:12px 14px;display:grid;gap:8px}
 .optrow+.optrow{border-top:.5px solid var(--sep)}
 .optrow label{font-size:15px}
@@ -182,7 +192,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 .sw input:checked+i::after{transform:translateX(20px)}
 
 /* ação fixa embaixo de cada ferramenta */
-.actbar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:4;display:flex;gap:10px;align-items:center;margin-top:22px;padding:8px;border-radius:24px;border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--hi),0 10px 30px rgba(0,0,0,.25)}
+.actbar{position:sticky;bottom:max(10px,calc(env(safe-area-inset-bottom) - 8px));z-index:4;display:flex;gap:10px;align-items:center;margin-top:22px;padding:8px;border-radius:24px;border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--hi),0 10px 30px rgba(0,0,0,.25)}
 .actbar .ainfo{font-size:12.5px;color:var(--ink2);padding-left:8px;line-height:1.25;flex:none;max-width:42%}
 .actbar .ainfo:empty{display:none}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;min-height:52px;border:0;border-radius:17px;background:var(--btn);color:var(--btnInk);font-size:17px;font-weight:650;cursor:pointer;transition:transform .15s,opacity .2s}
@@ -272,7 +282,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 .dlg h3{margin:18px 16px 2px;font-size:17px;font-weight:600}
 .dlg p{margin:0 16px 12px;font-size:13px;color:var(--ink2);overflow-wrap:anywhere}
 .dlg p.bad{color:var(--bad)}
-.dlg input{margin:0 16px 16px;width:calc(100% - 32px);min-height:38px;font-size:15px;border-radius:10px;background:var(--fill);padding:0 10px}
+.dlg input{margin:0 16px 16px;width:calc(100% - 32px);min-height:40px;font-size:16px;border-radius:10px;background:var(--fill);padding:0 10px}
 .dlg .db{display:grid;grid-template-columns:1fr 1fr;border-top:.5px solid var(--sep)}
 .dlg .db button{border:0;background:none;color:var(--acc);font-size:17px;min-height:46px;cursor:pointer}
 .dlg .db button+button{border-left:.5px solid var(--sep);font-weight:600}
@@ -302,7 +312,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 .cmode{display:flex;justify-content:center;padding:2px 16px 4px}
 .cseg{background:#2c2c2e;width:min(320px,100%)}
 .cseg button{color:#fff}
-.cseg button[aria-pressed=true]{background:#636366!important;box-shadow:none}
+
 .cfilter{display:flex;justify-content:center;padding:0 16px 4px}
 .cstage{flex:1;position:relative;margin:8px 22px;touch-action:none}
 .cstage canvas#c-img,.cstage svg{position:absolute}
@@ -386,25 +396,24 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
   <div class="nav-in">
     <button class="navb" id="back" hidden aria-label="Voltar"><svg class="ic"><use href="#i-back"/></svg>Início</button>
     <h2 id="navtitle"></h2>
-    <span id="navr"></span>
+    <span id="navr"><button class="navb" id="edit-home" hidden>Editar</button><button class="navb forte" id="edit-ok" hidden>OK</button></span>
   </div>
 </header>
 
 <main>
 <!-- INÍCIO -->
 <section class="view home" id="v-home">
-  <div class="hhead"><h1 class="large">PDF</h1><button type="button" class="pill" id="edit-home">Editar</button></div>
-  <p class="lead"><svg class="ic"><use href="#i-shield"/></svg>Tudo roda no seu aparelho. Nada é enviado.</p>
+  <div class="hhead"><h1 class="large marca">Papelada</h1></div>
   <div class="feat" id="h-feat"></div>
   <div class="gh" id="h-list-t">Todas as ferramentas</div>
   <div class="group list" id="h-list"></div>
-  <p class="about">Toque no <b>+</b> para abrir um arquivo e ver o que dá pra fazer com ele.<br>Funciona sem internet depois da primeira abertura.</p>
+
 </section>
 
 <!-- EDITAR INÍCIO -->
 <section class="view" id="v-edit" hidden>
-  <div class="hhead"><h1 class="large">Editar início</h1><button type="button" class="pill" id="edit-ok">OK</button></div>
-  <div class="ehint glass"><svg class="ic"><use href="#i-grid"/></svg><span>Arraste pela alça <b>⋮⋮</b> para mudar a ordem. <b>★</b> põe em destaque no topo; o olho mostra ou esconde.</span></div>
+  <div class="hhead"><h1 class="large">Editar início</h1></div>
+  <p class="gf" style="margin-top:6px">Arraste pela alça para mudar a ordem. A estrela põe em destaque; o olho mostra ou esconde.</p>
   <div class="gh">Ferramentas</div>
   <div class="group" id="e-list"></div>
   <button type="button" class="btn sec inline" id="edit-reset">Voltar ao padrão</button>
@@ -438,8 +447,8 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 <!-- TIRAR SENHA -->
 <section class="view tool" id="v-unlock" hidden>
   <div class="gh">Arquivo</div>
-  <label class="pick" data-for="unlock"><svg class="ic"><use href="#i-file"/></svg><b>Escolher PDF</b><span>Se ele tiver senha, eu peço logo em seguida</span><input type="file" accept="application/pdf,.pdf"></label>
-  <p class="gf">Você precisa saber a senha. Em faturas costuma ser parte do CPF. O texto continua selecionável no arquivo novo.</p>
+  <label class="pick" data-for="unlock"><svg class="ic"><use href="#i-file"/></svg><b>Escolher PDF</b><span>A senha é pedida em seguida</span><input type="file" accept="application/pdf,.pdf"></label>
+  <p class="gf">Em faturas, a senha costuma ser parte do CPF.</p>
   <div class="status" id="s-unlock"></div>
   <div class="result" id="r-unlock" hidden></div>
 </section>
@@ -530,7 +539,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 <section class="view tool" id="v-images" hidden>
   <div class="intro"><span class="tile" style="--c:#00a3bf"><svg class="ic"><use href="#i-image"/></svg><span class="emo">🖼️</span></span><p id="e-images">Fotografe o documento sobre uma mesa ou fundo escuro. O papel é recortado e endireitado sozinho.</p></div>
   <div class="pages" id="l-images"></div>
-  <p class="gf" id="h-images" hidden>O recorte já vem feito. Toque numa página (ou em <b>Recortar</b>) para conferir os cantos; segure e arraste para mudar a ordem.</p>
+  <p class="gf" id="h-images" hidden>Toque numa página para ajustar o recorte. Segure e arraste para mudar a ordem.</p>
   <div class="gh">Aparência</div>
   <div class="swatches" data-opt="ifilter">
     <button type="button" class="swt" data-v="original" aria-pressed="false"><span class="sph"></span>Original</button>
@@ -558,21 +567,20 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
     <div class="optrow"><label>Tema</label><div class="seg" data-set="pdf.tema"><button data-v="auto">Automático</button><button data-v="claro">Claro</button><button data-v="escuro">Escuro</button></div></div>
     <div class="optrow"><label>Ícones</label><div class="seg" data-set="pdf.icones"><button data-v="pro">Ícones</button><button data-v="emoji">Emoji</button></div></div>
   </div>
-  <p class="gf">No automático, o app segue o modo claro ou escuro do aparelho.</p>
+  <p class="gf">No automático, segue o modo do iPhone.</p>
   <div class="gh">Início</div>
   <div class="group"><a class="row press" href="#edit"><span class="tile" style="--c:#5856d6"><svg class="ic"><use href="#i-grid"/></svg><span class="emo">🧩</span></span><span class="tx"><div class="tt">Editar início</div><div class="ds">Ordem, destaque e ferramentas escondidas</div></span><svg class="ic chev"><use href="#i-chev"/></svg></a></div>
   <div class="gh">Privacidade</div>
-  <div class="group"><div class="row plain"><span class="tile" style="--c:#34c759"><svg class="ic"><use href="#i-shield"/></svg><span class="emo">🛡️</span></span><span class="tx"><div class="tt">Processamento local</div><div class="ds">Os arquivos são abertos e gerados no próprio aparelho. Nada é enviado e nada fica guardado no app.</div></span></div></div>
-  <div class="gh">Versões</div>
-  <div class="group" id="versoes"></div>
+  <div class="group"><div class="row plain"><span class="tile" style="--c:#34c759"><svg class="ic"><use href="#i-shield"/></svg><span class="emo">🛡️</span></span><span class="tx"><div class="tt">Processamento local</div><div class="ds">Os arquivos são abertos e gerados no próprio iPhone. Nada é enviado nem fica guardado.</div></span></div></div>
   <p class="about" id="ver"></p>
 </section>
 </main>
 
 <nav class="tabbar blur" id="tabbar" aria-label="Menu">
-  <a href="#" id="tab-home" aria-current="page"><svg class="ic"><use href="#i-grid"/></svg>Ferramentas</a>
+  <span class="lente" aria-hidden="true"></span>
+  <a href="#" id="tab-home" aria-current="page" draggable="false"><svg class="ic"><use href="#i-grid"/></svg>Ferramentas</a>
   <label class="plus" id="tab-open" aria-label="Abrir arquivo"><svg class="ic"><use href="#i-plus"/></svg><input type="file" id="open-file" accept="application/pdf,.pdf,image/*" multiple></label>
-  <a href="#settings" id="tab-set"><svg class="ic"><use href="#i-gear"/></svg>Ajustes</a>
+  <a href="#settings" id="tab-set" draggable="false"><svg class="ic"><use href="#i-gear"/></svg>Ajustes</a>
 </nav>
 <div class="shov" id="sheet-ov" hidden></div>
 <div class="sheet blur" id="sheet" role="dialog" aria-label="O que fazer com o arquivo" hidden>
@@ -617,8 +625,8 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;min
 </div>
 
 
-<script src="nucleo.js?v=5.0.0"></script>
-<script src="scan.js?v=5.0.0"></script>
-<script src="app.js?v=5.0.0"></script>
+<script src="nucleo.js?v=5.1.0"></script>
+<script src="scan.js?v=5.1.0"></script>
+<script src="app.js?v=5.1.0"></script>
 </body>
 </html>

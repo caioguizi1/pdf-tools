@@ -13,13 +13,12 @@ describe('versão', () => {
     expect(vs.length).toBeGreaterThanOrEqual(3);
     expect(new Set(vs)).toEqual(new Set([pkg]));
   });
-  it('histórico: a atual em primeiro, em ordem decrescente, igual ao README', () => {
-    expect(N.VERSOES[0].v).toBe(pkg);
-    const num = v => v.split('.').map(Number), maior = (a, b) => { const x = num(a), y = num(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
-    for (let i = 1; i < N.VERSOES.length; i++) expect(maior(N.VERSOES[i - 1].v, N.VERSOES[i].v)).toBeGreaterThan(0);
+  it('histórico no README: a atual em primeiro e em ordem decrescente', () => {
     const bloco = ler('README.md').split('## Versões')[1].split('\n## ')[0];
-    const doReadme = [...bloco.matchAll(/^- \*\*v(\d+\.\d+\.\d+)\*\* — /gm)].map(m => m[1]);
-    expect(doReadme).toEqual(N.VERSOES.map(x => x.v));
+    const vs = [...bloco.matchAll(/^- \*\*v(\d+\.\d+\.\d+)\*\* — /gm)].map(m => m[1]);
+    expect(vs[0]).toBe(pkg);
+    const num = v => v.split('.').map(Number), maior = (a, b) => { const x = num(a), y = num(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+    for (let i = 1; i < vs.length; i++) expect(maior(vs[i - 1], vs[i])).toBeGreaterThan(0);
   });
   it('tudo que o modo offline guarda existe (e vai para a publicação)', () => {
     const sw = ler('sw.js'), lista = sw.match(/const ARQUIVOS = \[([\s\S]*?)\];/)[1];

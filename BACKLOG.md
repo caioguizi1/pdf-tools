@@ -1,8 +1,8 @@
-# Backlog das Ferramentas PDF
+# Backlog do Papelada
 
 Ideias e ajustes registrados para as próximas versões. Ao implementar, mover para "Versões" no README.
 
-> ✅ **Status (01/12/2026, v5.0.0):** 8 ferramentas no ar, recorte automático de fotos, versão no app e testes automáticos antes de publicar.
+> ✅ **Status (01/12/2026, v5.1.0):** 8 ferramentas no ar, recorte automático de fotos, versão no app e testes automáticos antes de publicar.
 
 ## 🔜 Próximos passos (aguardando decisão do Caio)
 - **Calibrar o recorte com fotos reais**: testar com documentos de verdade (RG, comprovante, contrato) e ajustar a detecção onde errar. As fotos reais **não** entram no repositório.
@@ -23,6 +23,7 @@ Ideias e ajustes registrados para as próximas versões. Ao implementar, mover p
 - **Versionamento, testes e documentação no padrão do Fluxo** (v4.1.0).
 - **Pré-visualização do recorte e do arquivo pronto** (v4.2.0).
 - **Geral: Liquid Glass, animações, menu com +, Editar início, Fotos para PDF refeito e mais rápido** (v5.0.0).
+- **Sem zoom, barra que segue o dedo, nome Papelada, Editar no canto, limpeza de textos e versões** (v5.1.0).
 
 ## 📅 Manutenção recorrente
 - Atualizar as bibliotecas de `vendor/` quando houver correção de segurança (pdf.js principalmente), rodando os testes antes.

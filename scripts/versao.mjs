@@ -1,6 +1,6 @@
 /**
  * Muda a versão em todos os lugares de uma vez: package.json, nucleo.js (VERSAO), sw.js (cache)
- * e os ?v= dos scripts no index.html. A nota da versão vai no README (## Versões) e em nucleo.js (VERSOES).
+ * e os ?v= dos scripts no index.html. A nota da versão vai no README (## Versões).
  * Uso: npm run versao -- 4.2.0
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -12,4 +12,4 @@ troca('package.json', /"version": "[^"]+"/, `"version": "${v}"`);
 troca('nucleo.js', /const VERSAO = '[^']+'/, `const VERSAO = '${v}'`);
 troca('sw.js', /const VERSAO = '[^']+'/, `const VERSAO = '${v}'`);
 troca('index.html', /\?v=[\d.]+"/g, `?v=${v}"`);
-console.log(`Versão ${v} aplicada. Falta: nota em README (## Versões) e em nucleo.js (VERSOES).`);
+console.log(`Versão ${v} aplicada. Falta: nota em README (## Versões).`);

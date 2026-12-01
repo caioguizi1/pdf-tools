@@ -68,13 +68,13 @@ test.describe('Início, aparência e versão', () => {
     await page.locator('#edit-reset').click();
   });
 
-  test('versão atual e histórico de versões nos Ajustes', async ({ page }, info) => {
+  test('Ajustes: só a versão atual, discreta (o histórico fica no GitHub)', async ({ page }, info) => {
     await abrir(page, 'settings');
     const pkg = require('../package.json').version;
-    await expect(page.locator('#ver')).toHaveText('Versão ' + pkg);
-    await expect(page.locator('#versoes .row').first()).toContainText(`v${pkg} · atual`);
-    expect(await page.locator('#versoes .row').count()).toBeGreaterThanOrEqual(5);
-    await evidencia(page, info, 'ajustes com versões');
+    await expect(page.locator('#ver')).toHaveText('Papelada ' + pkg);
+    await expect(page.locator('#versoes')).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText('internet');
+    await evidencia(page, info, 'ajustes');
   });
 
   test('tema claro, escuro e automático; ícones ou emoji; o app lembra a escolha', async ({ page }, info) => {
