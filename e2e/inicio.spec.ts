@@ -35,9 +35,10 @@ test.describe('Início, aparência e versão', () => {
     const linhas = page.locator('#e-list .erow');
     await expect(linhas).toHaveCount(8);
     // arrasta "PDF para Word" (último) para o 2º lugar pela alça
+    await page.evaluate(() => document.getAnimations().forEach(a => { try { a.finish(); } catch {} }));
     const alca = linhas.nth(7).locator('.grip'), alvo = (await linhas.nth(1).boundingBox())!, b = (await alca.boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
-    await page.mouse.move(b.x + b.width / 2, alvo.y + 4, { steps: 24 });
+    await page.mouse.move(b.x + b.width / 2, alvo.y + alvo.height / 2, { steps: 24 }); // centro da 2ª linha: 6 trocas exatas
     await evidencia(page, info, 'arrastando');
     await page.mouse.up();
     await expect(linhas.nth(1)).toHaveAttribute('data-id', 'word');
