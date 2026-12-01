@@ -2,12 +2,14 @@
 
 Ideias e ajustes registrados para as próximas versões. Ao implementar, mover para "Versões" no README.
 
-> ✅ **Status (30/11/2026, v4.2.0):** 8 ferramentas no ar, recorte automático de fotos, versão no app e testes automáticos antes de publicar.
+> ✅ **Status (01/12/2026, v5.0.0):** 8 ferramentas no ar, recorte automático de fotos, versão no app e testes automáticos antes de publicar.
 
 ## 🔜 Próximos passos (aguardando decisão do Caio)
 - **Calibrar o recorte com fotos reais**: testar com documentos de verdade (RG, comprovante, contrato) e ajustar a detecção onde errar. As fotos reais **não** entram no repositório.
 - **Tirar texto de PDF escaneado (OCR)**: deixaria o "Texto editável" funcionar com fotos e escaneados. Pesado (~10 MB de modelo); avaliar antes.
 - Fotos para PDF: tirar foto direto pela câmera dentro do app (hoje o iPhone já oferece "Tirar foto" ao escolher).
+
+- Ao instalar, abrir PDFs direto pelo "Compartilhar" do iPhone: o iOS ainda não deixa um app da Tela de Início receber arquivos (Web Share Target); rever quando a Apple liberar.
 
 ## ❌ Avaliado e descartado
 - **Assinar PDF** (30/11/2026): assinatura desenhada é só imagem, sem validade jurídica; para contratos, a assinatura gratuita do gov.br vale de verdade.
@@ -20,6 +22,7 @@ Ideias e ajustes registrados para as próximas versões. Ao implementar, mover p
 - **Recorte pré-definido do papel na foto, ajustável** (v4.0.0).
 - **Versionamento, testes e documentação no padrão do Fluxo** (v4.1.0).
 - **Pré-visualização do recorte e do arquivo pronto** (v4.2.0).
+- **Geral: Liquid Glass, animações, menu com +, Editar início, Fotos para PDF refeito e mais rápido** (v5.0.0).
 
 ## 📅 Manutenção recorrente
 - Atualizar as bibliotecas de `vendor/` quando houver correção de segurança (pdf.js principalmente), rodando os testes antes.

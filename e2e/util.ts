@@ -76,6 +76,7 @@ export async function qpdf(bytes: Uint8Array, args: string[]) {
 
 /** Nada vaza para os lados e nenhum texto fica cortado sem reticências. */
 export const problemasNaTela = (page: Page) => page.evaluate(() => {
+  document.getAnimations().forEach(a => { try { a.finish(); } catch {} }); // mede a tela parada, não no meio da transição
   const p: string[] = [];
   if (document.documentElement.scrollWidth > innerWidth + 1) p.push(`a página rola de lado (${document.documentElement.scrollWidth}px)`);
   for (const el of document.querySelectorAll<HTMLElement>('main .view:not([hidden]) *')) {

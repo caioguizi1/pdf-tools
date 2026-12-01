@@ -87,3 +87,35 @@ describe('PDF para Word · pedaços de espaço', () => {
     expect(p.runs.map(r => r.t).join('')).toBe('03/11\tMercado Exemplo\tR$ 245,90');
   });
 });
+
+describe('tela inicial (Editar início)', () => {
+  it('padrão: Fotos para PDF em destaque e as outras na lista', () => {
+    const r = N.inicio(null);
+    expect(r.cartoes).toEqual(['images']);
+    expect(r.lista).toEqual(['unlock', 'merge', 'organize', 'watermark', 'protect', 'compress', 'word']);
+  });
+  it('respeita ordem, destaque e ocultas salvas', () => {
+    const r = N.inicio({ ordem: ['word', 'unlock', 'images'], destaque: ['unlock', 'word'], oculto: ['compress'] });
+    expect(r.cartoes).toEqual(['word', 'unlock']);                 // na ordem escolhida
+    expect(r.lista).toEqual(['images', 'merge', 'organize', 'watermark', 'protect']); // o resto, sem a oculta
+    expect(r.ordem).toHaveLength(8);
+  });
+  it('dado salvo velho ou estragado não quebra: ferramenta nova entra, desconhecida some', () => {
+    const r = N.inicio({ ordem: ['zzz', 'merge', 'merge'], destaque: ['zzz', 'compress'], oculto: ['compress', 'yyy'] });
+    expect(r.ordem[0]).toBe('merge'); expect(new Set(r.ordem).size).toBe(8);
+    expect(r.destaque).toEqual([]);      // oculta não pode ficar em destaque
+    expect(r.oculto).toEqual(['compress']);
+    expect(N.inicio('lixo').cartoes).toEqual(['images']);
+  });
+});
+
+describe('botão + (abrir arquivo primeiro)', () => {
+  const f = (name, type = '') => ({ name, type });
+  it('fotos vão para Fotos para PDF', () => expect(N.acoesPara([f('a.HEIC'), f('b', 'image/jpeg')])).toEqual({ tipo: 'fotos', ferramentas: ['images'] }));
+  it('um PDF: todas as ferramentas de PDF', () => {
+    const r = N.acoesPara([f('fatura.pdf', 'application/pdf')]);
+    expect(r.tipo).toBe('pdf'); expect(r.ferramentas).toHaveLength(7); expect(r.ferramentas).not.toContain('images');
+  });
+  it('vários PDFs: juntar', () => expect(N.acoesPara([f('a.pdf'), f('b.pdf')]).ferramentas).toEqual(['merge']));
+  it('misturado: não adivinha', () => expect(N.acoesPara([f('a.pdf'), f('b.jpg')]).tipo).toBe('misto'));
+});

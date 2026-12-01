@@ -41,15 +41,17 @@ test.describe('Fotos para PDF', () => {
     await expect(page.locator('#c-msg')).toContainText('Não achei o papel');
     await evidencia(page, info, 'ajuste aberto sozinho');
     await page.click('#c-cancel');
-    await expect(page.locator('#l-images .row .badge span')).toHaveText('Papel não encontrado');
+    await expect(page.locator('#l-images .pgc .badge')).toHaveText('Sem papel');
   });
 
   test('acha o papel, deixa ajustar os cantos e gera o PDF em A4', { tag: '@safari' }, async ({ page }, info) => {
     const erros = await abrir(page, 'images');
     await escolher(page, 'images', ['mesa.jpg', 'claro.jpg', 'semPapel.jpg']);
     await expect(page.locator('#s-images')).toHaveText('Papel detectado em 2 de 3 fotos. Use Recortar nas outras.', { timeout: 20_000 });
-    const rows = page.locator('#l-images .row');
-    await expect(rows.locator('.badge span')).toHaveText(['Recorte automático', 'Recorte automático', 'Papel não encontrado']);
+    const rows = page.locator('#l-images .pgc');
+    await expect(rows.locator('.badge')).toHaveText(['Automático', 'Automático', 'Sem papel']);
+    // as páginas são preparadas em segundo plano logo que entram
+    await expect(page.locator('#a-images')).toHaveText('3 páginas prontas', { timeout: 30_000 });
     await evidencia(page, info, 'lista com recorte automático');
     // abre o ajuste da 1ª e arrasta um canto (a lupa aparece durante o arraste)
     await rows.nth(0).getByRole('button', { name: 'Recortar', exact: true }).click();
@@ -81,9 +83,9 @@ test.describe('Fotos para PDF', () => {
     await expect(page.locator('#c-loupe')).toBeHidden();
     expect(box.width).toBeGreaterThan(200);
     await page.click('#c-ok');
-    await expect(rows.nth(0).locator('.badge span')).toHaveText('Recorte ajustado');
+    await expect(rows.nth(0).locator('.badge')).toHaveText('Ajustado');
     // a 3ª (sem papel): "Automático" não acha nada e avisa; Foto inteira continua
-    await rows.nth(2).locator('.fthumb').click(); // tocar na miniatura também abre
+    await rows.nth(2).locator('.pgimg').click(); // tocar na página também abre
     await expect(page.locator('#c-msg')).toContainText('Não achei o papel');
     await page.click('#c-auto'); await expect(page.locator('#c-msg')).toContainText('Não encontrei as bordas');
     await page.click('#c-cancel');
@@ -107,11 +109,32 @@ test.describe('Fotos para PDF', () => {
     expect(erros).toEqual([]);
   });
 
+  test('segurar e arrastar uma página muda a ordem; o X remove', async ({ page }, info) => {
+    await abrir(page, 'images');
+    await escolher(page, 'images', ['mesa.jpg', 'claro.jpg', 'semPapel.jpg']);
+    await expect(page.locator('#a-images')).toHaveText('3 páginas prontas', { timeout: 30_000 });
+    const pg = page.locator('#l-images .pgc');
+    const nomes = () => pg.evaluateAll(els => els.map(e => (e.querySelector('.badge') as HTMLElement).textContent));
+    expect(await nomes()).toEqual(['Automático', 'Automático', 'Sem papel']);
+    const a = (await pg.nth(2).locator('.pgn').boundingBox())!, alvo = (await pg.nth(0).boundingBox())!;
+    await page.mouse.move(a.x + a.width / 2, a.y - 30); await page.mouse.down();
+    await page.waitForTimeout(450); // segurar
+    await page.mouse.move(alvo.x + alvo.width / 2, alvo.y + alvo.height / 2, { steps: 12 });
+    await expect(pg.nth(2)).toHaveClass(/lift/);
+    await evidencia(page, info, 'arrastando a página 3 para o início');
+    await page.mouse.up();
+    expect(await nomes()).toEqual(['Sem papel', 'Automático', 'Automático']);
+    await page.waitForTimeout(300); // o toque logo depois de soltar é ignorado (evita abrir o recorte sem querer)
+    await pg.nth(0).locator('.pgx').click();
+    await expect(pg).toHaveCount(2);
+    await expect(page.locator('#a-images')).toHaveText('2 páginas prontas');
+  });
+
   test('foto de lado: a folha A4 sai com proporção de A4; girada, fica deitada', async ({ page }, info) => {
     await abrir(page, 'images');
     await escolher(page, 'images', 'mesa.jpg');
     await expect(page.locator('#s-images')).toHaveText('Papel detectado.', { timeout: 20_000 });
-    await page.locator('#l-images .row').getByRole('button', { name: 'Recortar', exact: true }).click();
+    await page.locator('#l-images .pgc').getByRole('button', { name: 'Recortar', exact: true }).click();
     await page.click('#c-rot'); await page.click('#c-ok');
     await page.locator('[data-opt=isize] [data-v=foto]').click();
     await page.locator('[data-opt=ifilter] [data-v=pb]').click();

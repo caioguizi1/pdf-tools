@@ -4,7 +4,7 @@
  */
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 
-const APP = ['index.html', 'nucleo.js', 'scan.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'icons', 'vendor'];
+const APP = ['index.html', 'nucleo.js', 'scan.js', 'scan-worker.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'icons', 'vendor'];
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
 for (const f of APP) cpSync(f, `dist/${f}`, { recursive: true });

@@ -12,17 +12,21 @@ App pessoal (PWA) para tirar e colocar senha, juntar, organizar, comprimir, marc
 - **qpdf 11 em WebAssembly** — tirar e colocar senha (AES-256) e comprimir sem perda
 - **fflate** — compactar o `.docx`
 - **Service worker** próprio (`sw.js`) — instalável e funciona offline, atualiza sozinho
+- **Web Worker** (`scan-worker.js`, com OffscreenCanvas) — Fotos para PDF em segundo plano, sem travar a tela
 - **Vitest** — testes do motor (detecção do papel, proporção, Word, marca d'água, versão)
 - **Playwright Test** — testes de ponta a ponta no app de verdade (navegador), com prints como evidência
 
 ## Estrutura
 ```
 index.html     telas, estilos e ícones (SVG)
-nucleo.js      regras puras, sem tela (tudo com testes): versão e histórico, formatos, PDF → Word
+nucleo.js      regras puras, sem tela (tudo com testes): versão e histórico, ferramentas e tela inicial
+               (ordem/destaque/ocultas), o que o + oferece, formatos, PDF → Word
                (linhas, parágrafos, tabulação, .docx), posição da marca d'água
 scan.js        Fotos para PDF (tudo com testes): detecção do papel, proporção real da folha
                (perspectiva), endireitar (homografia) e realce Escaneado / P&B
-app.js         telas e fluxo de cada ferramenta (usa nucleo.js, scan.js e as bibliotecas de vendor/)
+scan-worker.js Fotos para PDF em segundo plano: miniatura + detecção e página final (mesmo motor do scan.js)
+app.js         telas e fluxo: início (destaque + lista), Editar início, menu + (abrir arquivo primeiro),
+               cada ferramenta; carrega as bibliotecas de vendor/ sob demanda
 sw.js          modo offline (lista do que é guardado no aparelho)
 vendor/        pdf.js, pdf-lib, fflate, qpdf (.js + .wasm) — cópias fixas, sem CDN
 icons/         ícone do app (180, 192, 512, 1024)
@@ -76,6 +80,7 @@ npm run build      # monta dist/ (o que é publicado)
 - Ao tirar a senha, o arquivo novo sai sem criptografia: guarde-o com o mesmo cuidado do original.
 
 ## Versões
+- **v5.0.0** — **geral no app: visual Liquid Glass, menu e Fotos para PDF refeito.** *Visual:* cartões, barras e folhas de vidro translúcido com reflexo na borda, sobre um brilho suave de cor (preto no escuro, cinza-pérola no claro); ícones com volume; transição deslizando entre telas, cartões que afundam ao tocar, resultado que surge com mola. Todas as ferramentas no mesmo padrão: arquivo em cima, opções no meio e a ação principal fixa embaixo numa barra de vidro. *Menu:* barra de baixo com **Ferramentas · + · Ajustes**; o **+** abre um arquivo primeiro e mostra só o que dá pra fazer com ele (PDF com senha sugere Tirar senha; fotos vão direto para Fotos para PDF). *Início:* Fotos para PDF em destaque e as outras numa lista; **Editar início** (no botão Editar ou em Ajustes) muda a ordem arrastando pela alça, põe ★ em destaque e esconde ferramentas — salvo no aparelho. *Fotos para PDF:* grade de páginas já recortadas, segurar e arrastar para ordenar, ✕ para remover, aparência escolhida por miniaturas reais (Original, Escaneado, P&B). *Velocidade (3 fotos de 12 MP, medido):* criar o PDF caiu de ~1,9 s para ~0,1 s (as páginas são preparadas em segundo plano assim que entram), o tempo de tela travada caiu de ~1 s para ~0,15 s, e a abertura do app não espera mais os 3,4 MB de motores de PDF.
 - **v4.2.1** — **o recorte ficou visível.** Em Fotos para PDF, o ajuste só abria tocando na foto da lista (e a única pista era uma frase pequena). Agora cada foto tem o botão **Recortar**, a miniatura é maior e tem o ícone de recorte, o estado diz *Recorte automático*, *Recorte ajustado* ou *Papel não encontrado*, e com uma foto só em que o papel não é achado o ajuste **já abre sozinho** para marcar os cantos.
 - **v4.2.0** — **prévias antes de salvar.** No ajuste do recorte (Fotos para PDF), **Ajustar | Prévia** mostra a página como vai sair — endireitada e com a aparência escolhida, que dá pra trocar ali (Original, Escaneado, P&B) e vale para o PDF todo. Em todas as ferramentas que geram PDF, o resultado mostra a miniatura da 1ª página e **Ver**, que abre o arquivo pronto página por página, com Salvar ou enviar / Baixar no rodapé.
 - **v4.1.0** — **versão no app, testes automáticos e correções que eles acharam.** Em **Ajustes › Versões**, a versão atual e o histórico. Publicação só depois de 35 testes do motor e 23 de ponta a ponta (com Safari no GitHub), com evidência em `docs/evidencias/`; tags e releases automáticas. Correções: em **Fotos para PDF**, a folha fotografada de lado saía com a proporção errada (um A4 inclinado virava quase quadrado) — agora a proporção real vem da perspectiva dos cantos (método de Zhang & He); documento com muito texto não era reconhecido como folha; a ordem dos cantos de uma folha girada ~45° dependia do formato da foto. Em **PDF para Word**, colunas de tabela saíam separadas por espaço em vez de tabulação.
@@ -91,4 +96,6 @@ npm run build      # monta dist/ (o que é publicado)
 - **Tela inicial em cartões coloridos, 8 iguais (30/11/2026).** Comparadas: cartões coloridos, neutros (cor só no ícone) e colorido com emoji; escolhido o colorido. Com 7 ferramentas uma ficaria sozinha; em vez de um cartão largo em destaque, entrou uma 8ª ferramenta útil (Marca d'água).
 - **Marca d'água em vez de Assinar PDF (30/11/2026).** Assinatura desenhada é só imagem, sem validade jurídica (para isso há a assinatura gratuita do gov.br). A marca d'água protege documentos enviados (RG, comprovantes) contra reaproveitamento.
 - **Fotos para PDF (30/11/2026).** Detecção própria (sem OpenCV, que pesaria ~8 MB): papel = região clara e pouco saturada (limiar de Otsu), maior componente perto do centro, envoltória convexa → quadrilátero. Sempre vem um recorte pronto e o ajuste é opcional. A proporção da página vem da perspectiva (Zhang & He), com focal padrão de celular quando a foto não revela a focal.
+- **Geral da v5 (01/12/2026).** Prévia aprovada pelo Caio: fundo preto **com brilho suave** (em vez de preto liso), só **Fotos para PDF** em destaque, barra de baixo **com o +**, ícones **com volume**. Desfoque de fundo (backdrop-filter) só em barras, folhas e diálogos — cartões usam vidro "pintado", que não pesa na rolagem do iPhone.
+- **Fotos para PDF em segundo plano (01/12/2026).** Medido com 3 fotos de 12 MP: miniatura também no worker deixa a tela travada por ~0,15 s (contra ~0,35 s fazendo a miniatura na tela), ao custo de as miniaturas aparecerem em ~0,9 s em vez de ~0,7 s; escolhido o worker (as páginas aparecem na hora com indicador de carregamento). Sem OffscreenCanvas, o mesmo trabalho roda na tela, uma página por vez.
 - **Ícones × emoji.** Ícones de linha próprios em ladrilho colorido, padrão; emoji como opção em Ajustes, salva só no aparelho.

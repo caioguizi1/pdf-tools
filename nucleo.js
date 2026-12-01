@@ -7,9 +7,10 @@
 'use strict';
 
 /* ---------- versão (fonte: package.json; tests/versao.test.mjs confere tudo igual) ---------- */
-const VERSAO = '4.2.1';
+const VERSAO = '5.0.0';
 /* O que mudou, mais recente primeiro (o README tem a nota completa; o teste confere que batem). */
 const VERSOES = [
+  { v: '5.0.0', data: '01/12/2026', nota: 'Visual novo em vidro (Liquid Glass) com animações; menu com Ferramentas, + e Ajustes; Editar início; Fotos para PDF refeito e até 20× mais rápido para criar o PDF.' },
   { v: '4.2.1', data: '30/11/2026', nota: 'Fotos para PDF: botão Recortar em cada foto, miniatura maior e o ajuste abre sozinho quando o papel não é encontrado.' },
   { v: '4.2.0', data: '30/11/2026', nota: 'Prévias: no ajuste do recorte, veja a página pronta (e troque a aparência ali); em todas as ferramentas, toque em Ver para folhear o PDF antes de salvar.' },
   { v: '4.1.0', data: '30/11/2026', nota: 'Versão e histórico aqui nos Ajustes, testes automáticos antes de publicar. Corrige a proporção da folha em fotos tiradas de lado e as colunas de tabela no Word.' },
@@ -18,6 +19,40 @@ const VERSOES = [
   { v: '2.0.0', data: '30/11/2026', nota: 'Visual novo, tema claro/escuro/automático, ícones ou emoji e 4 ferramentas novas.' },
   { v: '1.0.0', data: '30/11/2026', nota: 'Primeira versão: tirar senha, juntar PDFs e PDF para Word, funcionando offline.' }
 ];
+
+/* ---------- ferramentas e tela inicial ---------- */
+const FERRAMENTAS = [
+  { id: 'images', nome: 'Fotos para PDF', desc: 'Recorte automático, como um scanner', curta: 'Documentos em foto', cor: '#00a3bf', icone: 'image', emoji: '🖼️', aceita: 'imagem' },
+  { id: 'unlock', nome: 'Tirar senha', desc: 'Faturas e extratos protegidos', curta: 'Faturas e extratos', cor: '#ff9500', icone: 'unlock', emoji: '🔓', aceita: 'pdf' },
+  { id: 'merge', nome: 'Juntar PDFs', desc: 'Vários arquivos em um só', curta: 'Vários em um só', cor: '#007aff', icone: 'merge', emoji: '📎', aceita: 'pdf' },
+  { id: 'organize', nome: 'Organizar páginas', desc: 'Girar, excluir, reordenar e extrair', curta: 'Girar, excluir, extrair', cor: '#5856d6', icone: 'grid', emoji: '🗂️', aceita: 'pdf' },
+  { id: 'watermark', nome: "Marca d'água", desc: 'Proteger documentos enviados', curta: 'Proteger documentos', cor: '#af52de', icone: 'stamp', emoji: '💧', aceita: 'pdf' },
+  { id: 'protect', nome: 'Colocar senha', desc: 'Proteja antes de enviar', curta: 'Antes de enviar', cor: '#ff3b30', icone: 'lock', emoji: '🔒', aceita: 'pdf' },
+  { id: 'compress', nome: 'Comprimir', desc: 'Deixar o arquivo mais leve', curta: 'Arquivo mais leve', cor: '#8e8e93', icone: 'compress', emoji: '🗜️', aceita: 'pdf' },
+  { id: 'word', nome: 'PDF para Word', desc: 'Gera um .docx editável', curta: 'Gera .docx editável', cor: '#2b62d9', icone: 'word', emoji: '📝', aceita: 'pdf' }
+];
+const INICIO_PADRAO = { ordem: FERRAMENTAS.map(f => f.id), destaque: ['images'], oculto: [] };
+/* Junta o que o usuário salvou com a lista atual (ferramenta nova entra no fim; removida some).
+   Devolve { ordem, destaque, oculto } limpos e { cartoes, lista } para desenhar a tela. */
+function inicio(salvo){
+  const ids = FERRAMENTAS.map(f => f.id), valido = id => ids.includes(id);
+  let s = salvo && typeof salvo === 'object' ? salvo : INICIO_PADRAO;
+  const ordem = [...new Set((Array.isArray(s.ordem) ? s.ordem : []).filter(valido))];
+  for (const id of ids) if (!ordem.includes(id)) ordem.push(id);
+  const oculto = [...new Set((Array.isArray(s.oculto) ? s.oculto : []).filter(valido))];
+  const destaque = [...new Set((Array.isArray(s.destaque) ? s.destaque : []).filter(id => valido(id) && !oculto.includes(id)))];
+  const vis = ordem.filter(id => !oculto.includes(id));
+  return { ordem, destaque, oculto, cartoes: vis.filter(id => destaque.includes(id)), lista: vis.filter(id => !destaque.includes(id)) };
+}
+/* O que o botão + oferece para os arquivos escolhidos. */
+function acoesPara(arquivos){
+  const img = a => /^image\//.test(a.type || '') || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(a.name || '');
+  const pdf = a => /pdf$/i.test(a.type || '') || /\.pdf$/i.test(a.name || '');
+  if (!arquivos.length) return { tipo: 'nada', ferramentas: [] };
+  if (arquivos.every(img)) return { tipo: 'fotos', ferramentas: ['images'] };
+  if (arquivos.every(pdf)) return arquivos.length > 1 ? { tipo: 'pdfs', ferramentas: ['merge'] } : { tipo: 'pdf', ferramentas: FERRAMENTAS.filter(f => f.aceita === 'pdf').map(f => f.id) };
+  return { tipo: 'misto', ferramentas: [] };
+}
 
 /* ---------- formatos ---------- */
 const fmtSize = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
@@ -103,5 +138,5 @@ function wmLayout(W, H, rot, widthAt, mode){
   return out;
 }
 
-return { VERSAO, VERSOES, fmtSize, baseName, cleanName, plural, xesc, runXML, paragraphsFromItems, paragraphXML, PAGE_BREAK, TABS, docxFiles, sectXML, imgParaXML, wmTexto, wmLayout };
+return { VERSAO, VERSOES, FERRAMENTAS, INICIO_PADRAO, inicio, acoesPara, fmtSize, baseName, cleanName, plural, xesc, runXML, paragraphsFromItems, paragraphXML, PAGE_BREAK, TABS, docxFiles, sectXML, imgParaXML, wmTexto, wmLayout };
 });
