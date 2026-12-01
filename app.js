@@ -108,8 +108,24 @@ const fimTab = cancelar => { if (!tb) return; const s = tb; tb = null; if (!s.at
 tabbar.addEventListener('pointerup', () => fimTab(false)); tabbar.addEventListener('pointercancel', () => fimTab(true));
 tabbar.addEventListener('click', e => { if (performance.now() - tbClique < 350 && e.isTrusted){ e.preventDefault(); e.stopPropagation(); } }, true); // o clique que o navegador gera ao soltar o arrasto
 addEventListener('resize', () => requestAnimationFrame(lente));
-// iOS: ao fechar o teclado a tela do app às vezes não volta ao tamanho cheio; um scroll de 0 px força o recálculo
-document.addEventListener('focusout', e => { if (e.target.matches('input,textarea')) setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('input,textarea')) scrollTo(scrollX, scrollY); }, 60); });
+/* iOS (app instalado na tela de início): depois que o teclado abre e fecha, o WebKit às vezes deixa a área do app
+   encolhida até o app ser fechado à força — faixa preta embaixo e a barra flutuando alta. Medir não basta: é preciso
+   esconder e mostrar de novo um elemento da altura da tela, com reflow síncrono no meio, para o WebKit recalcular. */
+const curaTela = (() => {
+  let largura = innerWidth, maior = innerHeight;
+  addEventListener('resize', () => { if (innerWidth !== largura){ largura = innerWidth; maior = innerHeight; } else maior = Math.max(maior, innerHeight); });
+  return function curar(){
+    if (document.activeElement && document.activeElement.matches('input,textarea,[contenteditable]')) return; // teclado ainda aberto
+    if (maior - innerHeight <= 4) return; // só quando ficou preso menor
+    const el = $('#vh'), y = scrollY;
+    el.style.display = 'none'; void el.offsetHeight; el.style.display = '';
+    document.body.style.display = 'none'; void document.body.offsetHeight; document.body.style.display = '';
+    scrollTo(scrollX, y);
+  };
+})();
+document.addEventListener('blur', e => { if (e.target.matches && e.target.matches('input,textarea')) setTimeout(curaTela, 140); }, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(curaTela, 140); });
+addEventListener('pageshow', () => setTimeout(curaTela, 140));
 
 function pilula(seg, semAnim){
   let p = $('.pilula', seg); if (!p){ p = document.createElement('span'); p.className = 'pilula'; p.setAttribute('aria-hidden', 'true'); seg.prepend(p); }

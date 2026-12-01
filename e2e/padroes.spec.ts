@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { abrir, evidencia } from './util';
+import { abrir, escolher, evidencia } from './util';
 
 /* Padrões de app de iPhone (os mesmos do Fluxo): sem zoom, sem seleção acidental, alvos e posições certas. */
 test.describe('Padrão de app', () => {
@@ -75,4 +75,15 @@ test.describe('Padrão de app', () => {
     await expect(seg.locator('[data-v=auto]')).toHaveAttribute('aria-pressed', 'true');
     await page.locator('[data-set="pdf.tema"] [data-v=escuro]').click();
   });
+});
+
+test('iOS: depois do teclado, a tela que ficou menor é recalculada (sem faixa preta embaixo)', async ({ page }) => {
+  await abrir(page, 'protect'); await escolher(page, 'protect', 'fatura.pdf');
+  await page.evaluate(() => { (window as any).__flips = 0; new MutationObserver(() => (window as any).__flips++).observe(document.body, { attributes: true, attributeFilter: ['style'] }); });
+  await page.locator('#pw1').focus();
+  await page.setViewportSize({ width: 390, height: 520 }); // o "teclado" encolhe a área do app
+  await page.locator('#pw1').blur(); await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).__flips)).toBeGreaterThan(0); // mostrou/escondeu para o WebKit recalcular
+  expect(await page.evaluate(() => document.body.style.display)).toBe('');
+  await expect(page.locator('#v-protect')).toBeVisible();
 });

@@ -7,7 +7,7 @@
 'use strict';
 
 /* ---------- versão (fonte: package.json; tests/versao.test.mjs confere tudo igual; histórico no README) ---------- */
-const VERSAO = '5.4.0';
+const VERSAO = '5.4.1';
 
 /* ---------- ferramentas e tela inicial ---------- */
 const FERRAMENTAS = [
