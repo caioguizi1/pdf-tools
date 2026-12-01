@@ -1,6 +1,6 @@
 // Guarda o app no aparelho para funcionar offline.
 // VERSAO acompanha o package.json (scripts/versao.mjs atualiza tudo; tests/versao.test.mjs confere).
-const VERSAO = '5.1.0';
+const VERSAO = '5.2.0';
 const CACHE = 'pdf-v' + VERSAO;
 const ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-1024.png',
   'nucleo.js?v=' + VERSAO, 'scan.js?v=' + VERSAO, 'app.js?v=' + VERSAO, 'scan-worker.js?v=' + VERSAO,

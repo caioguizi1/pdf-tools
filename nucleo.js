@@ -7,11 +7,11 @@
 'use strict';
 
 /* ---------- versão (fonte: package.json; tests/versao.test.mjs confere tudo igual; histórico no README) ---------- */
-const VERSAO = '5.1.0';
+const VERSAO = '5.2.0';
 
 /* ---------- ferramentas e tela inicial ---------- */
 const FERRAMENTAS = [
-  { id: 'images', nome: 'Fotos para PDF', desc: 'Recorte automático, como um scanner', curta: 'Documentos em foto', cor: '#00a3bf', icone: 'image', emoji: '🖼️', aceita: 'imagem' },
+  { id: 'images', nome: 'Fotos para PDF', desc: 'Recorta e endireita o papel', curta: 'Documentos em foto', cor: '#00a3bf', icone: 'image', emoji: '🖼️', aceita: 'imagem' },
   { id: 'unlock', nome: 'Tirar senha', desc: 'Faturas e extratos protegidos', curta: 'Faturas e extratos', cor: '#ff9500', icone: 'unlock', emoji: '🔓', aceita: 'pdf' },
   { id: 'merge', nome: 'Juntar PDFs', desc: 'Vários arquivos em um só', curta: 'Vários em um só', cor: '#007aff', icone: 'merge', emoji: '📎', aceita: 'pdf' },
   { id: 'organize', nome: 'Organizar páginas', desc: 'Girar, excluir, reordenar e extrair', curta: 'Girar, excluir, extrair', cor: '#5856d6', icone: 'grid', emoji: '🗂️', aceita: 'pdf' },

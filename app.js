@@ -69,7 +69,6 @@ function route(){
     if (on && antes != null && antes !== id){ void v.offsetWidth; v.classList.add(volta ? 'in-b' : 'in-f'); } });
   const raiz = id in RAIZ || id === 'edit';
   $('#back').hidden = raiz; $('#navtitle').textContent = TITLES[id];
-  $('#edit-home').hidden = id !== 'home'; $('#edit-ok').hidden = id !== 'edit';
   $('#nav').classList.toggle('clear', raiz);
   $('#tabbar').classList.toggle('off', !(id in RAIZ));
   $('#tab-home').toggleAttribute('aria-current', id === 'home'); $('#tab-set').toggleAttribute('aria-current', id === 'settings');
@@ -90,7 +89,7 @@ addEventListener('scroll', onScroll, { passive: true });
    Barra de baixo: a "lente" fica sob a aba atual; arrastando o dedo pela barra ela acompanha (sem atraso),
    cresce um pouco e, ao soltar, abre a aba mais perto. Mesmo jeito do Fluxo / iOS 26.
    Controles segmentados: a pílula desliza até a opção tocada e também pode ser arrastada. */
-const tabbar = $('#tabbar'), lenteEl = $('.lente', tabbar);
+const tabbar = $('#tabbar'), tabcap = $('.tabcap', tabbar), lenteEl = $('.lente', tabbar);
 const abas = () => [$('#tab-home'), $('#tab-set')];
 function lente(){ const a = abas().find(x => x.hasAttribute('aria-current')); if (!a) return; lenteEl.style.transform = 'translateX(' + a.offsetLeft + 'px)'; }
 let tb = null, tbClique = 0;
@@ -98,7 +97,7 @@ tabbar.addEventListener('pointerdown', e => { if (e.target.closest('.plus') || e
 tabbar.addEventListener('pointermove', e => {
   if (!tb) return;
   if (!tb.ativo){ if (Math.abs(e.clientX - tb.x0) < 8) return; tb.ativo = true; try{ tabbar.setPointerCapture(e.pointerId); }catch(_){} tabbar.classList.add('arrastando'); }
-  const r = tabbar.getBoundingClientRect(), [a1, a2] = abas(), w = a1.offsetWidth, x = e.clientX - r.left;
+  const r = tabcap.getBoundingClientRect(), [a1, a2] = abas(), w = a1.offsetWidth, x = e.clientX - r.left;
   const pos = Math.max(a1.offsetLeft, Math.min(a2.offsetLeft, x - w / 2)); lenteEl.style.transform = 'translateX(' + pos + 'px)';
   const alvo = Math.abs(a1.offsetLeft + w / 2 - x) <= Math.abs(a2.offsetLeft + w / 2 - x) ? a1 : a2;
   abas().forEach(t => t.classList.toggle('alvo', t === alvo)); tb.alvo = alvo;
@@ -732,6 +731,22 @@ function barraFotos(){
   $('#a-images').textContent = !n ? '' : prontas < n ? 'Preparando ' + Math.min(n, prontas + 1) + ' de ' + n + '…' : plural(n, 'página pronta', 'páginas prontas');
 }
 function refreshThumb(it){ it.thumb = Scan.warp(it.prev, it.quad, 300, opts.ifilter); }
+/* prévia da página: tamanho, margem e aparência escolhidos, com a 1ª foto */
+function previaPagina(){
+  const box = $('#i-prev'), it = iList.find(x => x.thumb); box.hidden = !it; if (!it) return;
+  const src = it.thumb, iw = src.width, ih = src.height, m = +opts.imargin;
+  let pw, ph, mx;
+  if (opts.isize === 'a4'){ [pw, ph] = iw > ih ? [841.89, 595.28] : [595.28, 841.89]; }
+  else { const k = 842 / Math.max(iw, ih); pw = iw * k + 2 * m; ph = ih * k + 2 * m; }
+  const dpr = Math.min(3, devicePixelRatio || 1), alt = 200, larg = Math.round(alt * pw / ph), s = alt / ph;
+  const c = $('canvas', box); c.width = larg * dpr; c.height = alt * dpr; c.style.width = larg + 'px'; c.style.height = alt + 'px';
+  const ctx = c.getContext('2d'); ctx.scale(dpr, dpr); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, larg, alt);
+  const aw = (pw - 2 * m) * s, ah = (ph - 2 * m) * s, f = Math.min(aw / iw, ah / ih), dw = iw * f, dh = ih * f;
+  ctx.drawImage(src, (larg - dw) / 2, (alt - dh) / 2, dw, dh);
+  if (m){ ctx.strokeStyle = 'rgba(10,132,255,.55)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(m * s + .5, m * s + .5, larg - 2 * m * s - 1, alt - 2 * m * s - 1); }
+  $('#i-prev-t').textContent = (opts.isize === 'a4' ? 'A4' : 'Igual ao recorte') + ', ' + (m === 0 ? 'sem margem' : m === 20 ? 'margem pequena' : 'margem normal') + ' · página 1';
+}
+['isize', 'imargin'].forEach(k => $('[data-opt=' + k + ']').addEventListener('click', () => setTimeout(previaPagina, 0)));
 const cropLabel = it => Scan.isFull(it.quad) ? (it.auto || it.edited ? 'Foto inteira' : 'Sem papel') : it.edited ? 'Ajustado' : 'Automático';
 function swatches(){
   const it = iList.find(x => x.prev);
@@ -755,7 +770,7 @@ function renderImages(){
   });
   l.classList.toggle('vazio', !iList.length);
   $('b', addTile).textContent = iList.length ? 'Adicionar' : 'Adicionar fotos';
-  $('#e-images').textContent = iList.length ? 'Recortei e endireitei o papel de cada foto. Toque numa página para ajustar; segure para arrastar.' : 'Fotografe o documento sobre uma mesa ou fundo escuro. O papel é recortado e endireitado sozinho.';
+  $('.intro', $('#v-images')).hidden = iList.length > 0; previaPagina();
   $('#h-images').hidden = !iList.length;
   const ok = iList.length && iList.every(x => x.prev);
   $('#go-images').disabled = !ok;
@@ -941,8 +956,27 @@ const wmText = () => N.wmTexto($('#wm-text').value, today(), $('#wm-usedate').ch
 const checkWm = () => { $('#go-watermark').disabled = !wmFile || !wmText(); };
 ['#wm-text', '#wm-usedate'].forEach(s => $(s).addEventListener('input', checkWm));
 $('#wm-usedate').addEventListener('change', checkWm);
+let wmBase = null; // 1ª página desenhada + tamanho em pontos
+const corWm = { gray: 'rgb(89,89,97)', red: 'rgb(204,26,26)', blue: 'rgb(26,64,191)' };
+function previaMarca(){
+  const box = $('#wm-prev'); box.hidden = !wmBase; if (!wmBase) return;
+  const { base, W, H } = wmBase, c = $('canvas', box), dpr = Math.min(3, devicePixelRatio || 1), alt = 230, larg = Math.round(alt * W / H), k = larg / W;
+  c.width = larg * dpr; c.height = alt * dpr; c.style.width = larg + 'px'; c.style.height = alt + 'px';
+  const ctx = c.getContext('2d'); ctx.scale(dpr, dpr); ctx.drawImage(base, 0, 0, larg, alt);
+  const texto = wmText(); if (!texto) return;
+  const fonte = sz => 'bold ' + (sz * k) + 'px Helvetica, Arial, sans-serif';
+  const larguraEm = sz => { ctx.font = fonte(sz); return ctx.measureText(texto).width / k; };
+  ctx.fillStyle = corWm[opts.wcol]; ctx.globalAlpha = +opts.wop;
+  for (const p of N.wmLayout(W, H, 0, larguraEm, opts.wpos === 'tile' ? 'tile' : 'center')){
+    ctx.save(); ctx.translate(p.x * k, (H - p.y) * k); ctx.rotate(-p.ang * Math.PI / 180); ctx.font = fonte(p.size); ctx.fillText(texto, 0, 0); ctx.restore();
+  }
+}
+['#wm-text', '#wm-usedate'].forEach(s => $(s).addEventListener('input', previaMarca)); $('#wm-usedate').addEventListener('change', previaMarca);
+['wpos', 'wop', 'wcol'].forEach(k => $('[data-opt=' + k + ']').addEventListener('click', () => setTimeout(previaMarca, 0)));
 handlers.watermark = async files => {
   hideResult('watermark'); const o = await openForEdit(files[0], 'watermark'); if (!o) return; wmFile = o;
+  try{ const doc = await openPdfJs(o.bytes), pg = await doc.getPage(1), vp = pg.getViewport({ scale: 1 }), base = await thumbInto(document.createElement('div'), doc, 1, 600); doc.destroy(); wmBase = base ? { base, W: vp.width, H: vp.height } : null; }catch(_){ wmBase = null; }
+  previaMarca();
   const l = $('#l-watermark'); l.innerHTML = ''; const row = fileRow(o.name, plural(o.pages, 'página', 'páginas') + ' · ' + fmtSize(o.file.size)); l.appendChild(row); firstThumb(row, o.bytes);
   pickDone('watermark'); checkWm();
 };

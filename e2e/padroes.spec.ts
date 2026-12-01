@@ -22,11 +22,13 @@ test.describe('Padrão de app', () => {
     expect(await sel('#name-merge')).toBe('text');
   });
 
-  test('Editar fica no canto da barra de cima, longe do título; vira OK na edição', async ({ page }) => {
+  test('Editar fica na linha do título, à direita e sem encostar; vira OK na edição', async ({ page }) => {
     await abrir(page);
     const ed = (await page.locator('#edit-home').boundingBox())!, t = (await page.locator('#v-home .marca').boundingBox())!;
-    expect(ed.y + ed.height).toBeLessThanOrEqual(t.y); // acima do título, sem encostar
-    expect(ed.x + ed.width).toBeGreaterThan(330);       // no canto direito
+    expect(Math.abs((ed.y + ed.height / 2) - (t.y + t.height / 2))).toBeLessThan(8); // mesma linha
+    expect(ed.x).toBeGreaterThan(t.x + t.width + 12);                                // sem encostar no título
+    expect(ed.x + ed.width).toBeGreaterThan(355);                                     // no canto direito
+    await expect(page.locator('#nav')).toBeHidden();                                  // sem faixa vazia em cima
     await expect(page.locator('#v-home .marca')).toHaveText('Papelada');
     await page.locator('#edit-home').click();
     await expect(page.locator('#edit-ok')).toBeVisible(); await expect(page.locator('#edit-home')).toBeHidden();
@@ -38,6 +40,8 @@ test.describe('Padrão de app', () => {
     await abrir(page);
     const bar = (await page.locator('#tabbar').boundingBox())!;
     expect(844 - (bar.y + bar.height)).toBeLessThanOrEqual(12);
+    const mais = (await page.locator('#tab-open').boundingBox())!, cap = (await page.locator('.tabcap').boundingBox())!;
+    expect(mais.x).toBeGreaterThan(cap.x + cap.width); // + separado, à direita da cápsula (iOS 26)
     const h = (await page.locator('#tab-home').boundingBox())!, s = (await page.locator('#tab-set').boundingBox())!;
     const lente = page.locator('#tabbar .lente');
     const x0 = (await lente.boundingBox())!.x;
