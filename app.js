@@ -108,6 +108,8 @@ const fimTab = cancelar => { if (!tb) return; const s = tb; tb = null; if (!s.at
 tabbar.addEventListener('pointerup', () => fimTab(false)); tabbar.addEventListener('pointercancel', () => fimTab(true));
 tabbar.addEventListener('click', e => { if (performance.now() - tbClique < 350 && e.isTrusted){ e.preventDefault(); e.stopPropagation(); } }, true); // o clique que o navegador gera ao soltar o arrasto
 addEventListener('resize', () => requestAnimationFrame(lente));
+// iOS: ao fechar o teclado a tela do app às vezes não volta ao tamanho cheio; um scroll de 0 px força o recálculo
+document.addEventListener('focusout', e => { if (e.target.matches('input,textarea')) setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('input,textarea')) scrollTo(scrollX, scrollY); }, 60); });
 
 function pilula(seg, semAnim){
   let p = $('.pilula', seg); if (!p){ p = document.createElement('span'); p.className = 'pilula'; p.setAttribute('aria-hidden', 'true'); seg.prepend(p); }

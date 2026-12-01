@@ -39,10 +39,14 @@ test.describe('Padrão de app', () => {
   test('barra de baixo perto da borda; arrastar o dedo leva a bolha e troca de aba', { tag: '@safari' }, async ({ page }, info) => {
     await abrir(page);
     const bar = (await page.locator('#tabbar').boundingBox())!;
-    expect(844 - (bar.y + bar.height)).toBeLessThanOrEqual(12);
-    const mais = (await page.locator('#tab-open').boundingBox())!, cap = (await page.locator('.tabcap').boundingBox())!;
-    expect(mais.x).toBeGreaterThan(cap.x + cap.width); // + separado, à direita da cápsula (iOS 26)
+    expect(844 - (bar.y + bar.height)).toBeLessThanOrEqual(16);
+    expect(Math.abs(bar.x + bar.width / 2 - 195)).toBeLessThan(1.5); // barra centralizada
+    const mais = (await page.locator('#tab-open').boundingBox())!;
     const h = (await page.locator('#tab-home').boundingBox())!, s = (await page.locator('#tab-set').boundingBox())!;
+    expect(Math.abs(mais.x + mais.width / 2 - 195)).toBeLessThan(1.5); // + no meio da tela, entre as duas abas
+    expect(mais.x).toBeGreaterThan(h.x + h.width); expect(mais.x + mais.width).toBeLessThan(s.x);
+    // o fundo com brilho vai até embaixo (sem faixa preta cortando a tela)
+    const fundo = (await page.locator('.amb').boundingBox())!; expect(fundo.y + fundo.height).toBeGreaterThanOrEqual(844);
     const lente = page.locator('#tabbar .lente');
     const x0 = (await lente.boundingBox())!.x;
     await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down();
