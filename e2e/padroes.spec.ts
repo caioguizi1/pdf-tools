@@ -82,8 +82,9 @@ test('iOS: depois do teclado, a tela que ficou menor é recalculada (sem faixa p
   await page.evaluate(() => { (window as any).__flips = 0; new MutationObserver(() => (window as any).__flips++).observe(document.body, { attributes: true, attributeFilter: ['style'] }); });
   await page.locator('#pw1').focus();
   await page.setViewportSize({ width: 390, height: 520 }); // o "teclado" encolhe a área do app
-  await page.locator('#pw1').blur(); await page.waitForTimeout(300);
-  expect(await page.evaluate(() => (window as any).__flips)).toBeGreaterThan(0); // mostrou/escondeu para o WebKit recalcular
+  await page.locator('#pw1').blur();
+  // mostrou/escondeu para o WebKit recalcular (espera o resize chegar e o atraso de 140 ms; no CI pode demorar mais)
+  await expect.poll(() => page.evaluate(() => (window as any).__flips), { timeout: 4000 }).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.body.style.display)).toBe('');
   await expect(page.locator('#v-protect')).toBeVisible();
 });

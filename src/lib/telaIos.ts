@@ -15,6 +15,8 @@ export function curarTelaDoIos() {
     document.body.style.display = 'none'; void document.body.offsetHeight; document.body.style.display = '';
     scrollTo(scrollX, y);
   };
+  // o tamanho às vezes chega depois do blur: confere de novo quando a tela muda de tamanho sem campo em foco
+  addEventListener('resize', () => setTimeout(curar, 140));
   document.addEventListener('blur', (e) => { if ((e.target as Element)?.matches?.('input,textarea')) setTimeout(curar, 140); }, true);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(curar, 140); });
   addEventListener('pageshow', () => setTimeout(curar, 140));
