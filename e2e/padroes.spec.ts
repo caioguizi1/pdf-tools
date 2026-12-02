@@ -46,7 +46,7 @@ test.describe('Padrão de app', () => {
     expect(Math.abs(mais.x + mais.width / 2 - 195)).toBeLessThan(1.5); // + no meio da tela, entre as duas abas
     expect(mais.x).toBeGreaterThan(h.x + h.width); expect(mais.x + mais.width).toBeLessThan(s.x);
     // o fundo com brilho vai até embaixo (sem faixa preta cortando a tela)
-    const fundo = (await page.locator('.amb').boundingBox())!; expect(fundo.y + fundo.height).toBeGreaterThanOrEqual(844);
+    await esperaBordaLisa(page); // a última faixa da tela já é a cor de fundo: se o iOS encurtar a área, não aparece corte
     const lente = page.locator('#tabbar .lente');
     const x0 = (await lente.boundingBox())!.x;
     await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down();
@@ -87,3 +87,25 @@ test('iOS: depois do teclado, a tela que ficou menor é recalculada (sem faixa p
   expect(await page.evaluate(() => document.body.style.display)).toBe('');
   await expect(page.locator('#v-protect')).toBeVisible();
 });
+
+/** Os últimos 12 px da tela (abaixo da barra) têm de ser a cor de fundo pura, em toda a largura. */
+async function esperaBordaLisa(page) {
+  await page.evaluate(() => { document.getElementById('tabbar')!.style.visibility = 'hidden'; }); // só o fundo
+  const png = (await page.screenshot({ clip: { x: 0, y: 832, width: 390, height: 12 } })).toString('base64');
+  const r = await page.evaluate(async b64 => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d')!; x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const bg = getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g)!.map(Number);
+    let pior = 0; for (let i = 0; i < d.length; i += 4) pior = Math.max(pior, Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2]));
+    return pior;
+  }, png);
+  await page.evaluate(() => { document.getElementById('tabbar')!.style.visibility = ''; });
+  expect(r).toBeLessThanOrEqual(3);
+}
+
+for (const tema of ['escuro', 'claro'])
+  test(`borda de baixo sem corte (${tema})`, async ({ page }) => {
+    await abrir(page, '', { tema }); await page.waitForTimeout(400);
+    await esperaBordaLisa(page);
+  });

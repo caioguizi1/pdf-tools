@@ -1,7 +1,7 @@
 {
   "name": "pdf-tools",
   "private": true,
-  "version": "5.4.1",
+  "version": "5.4.2",
   "description": "Ferramentas PDF pessoais (PWA): tudo roda no aparelho, nada é enviado.",
   "scripts": {
     "dev": "node scripts/servidor.mjs",

@@ -44,11 +44,14 @@ img,canvas,svg,a{-webkit-user-drag:none}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 
 /* fundo com brilho (fixo, desenhado uma vez) */
-.amb{position:fixed;top:0;left:0;right:0;height:calc(100lvh + 160px);z-index:-1;overflow:hidden;pointer-events:none}
+/* Brilho de fundo. No app instalado o iOS 26 às vezes encurta a área da página e não desenha nada "fixo" abaixo
+   dela: sobra uma faixa só com a cor de fundo. Por isso o brilho se apaga até a cor de fundo nos últimos 160 px —
+   onde quer que a área termine, a faixa abaixo tem a mesma cor e não aparece corte. */
+.amb{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(#000 calc(100% - 220px),transparent calc(100% - 20px));mask-image:linear-gradient(#000 calc(100% - 220px),transparent calc(100% - 20px))}
 .amb i{position:absolute;border-radius:50%;filter:blur(80px);opacity:var(--amb-o);will-change:transform}
 .amb i:nth-child(1){width:360px;height:360px;left:-140px;top:-90px;background:#5856d6}
 .amb i:nth-child(2){width:320px;height:320px;right:-150px;top:34%;background:#ff9500}
-.amb i:nth-child(3){width:340px;height:340px;left:-80px;bottom:60px;background:#00a3bf}
+.amb i:nth-child(3){width:360px;height:360px;left:-90px;bottom:90px;background:#00a3bf}
 @media (min-width:700px){.amb i{width:520px!important;height:520px!important}}
 @media (min-width:768px){main,.nav-in{max-width:700px}.hhead{padding-top:calc(env(safe-area-inset-top) + 28px)}.tabcap a{width:110px}.lente{width:110px}}
 
@@ -657,8 +660,8 @@ input[type=text],input[type=password]{width:100%;font:inherit;font-size:16.5px;m
 </div>
 
 
-<script src="nucleo.js?v=5.4.1"></script>
-<script src="scan.js?v=5.4.1"></script>
-<script src="app.js?v=5.4.1"></script>
+<script src="nucleo.js?v=5.4.2"></script>
+<script src="scan.js?v=5.4.2"></script>
+<script src="app.js?v=5.4.2"></script>
 </body>
 </html>

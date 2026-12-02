@@ -80,6 +80,7 @@ npm run build      # monta dist/ (o que é publicado)
 - Ao tirar a senha, o arquivo novo sai sem criptografia: guarde-o com o mesmo cuidado do original.
 
 ## Versões
+- **v5.4.2** — **fim do corte embaixo.** A correção da v5.4.1 não bastou: mesmo com o app recém-aberto, o iOS 26 às vezes encurta a área da página e não desenha nada "fixo" abaixo dela, então o brilho de fundo terminava numa linha e sobrava uma faixa preta. Agora o brilho se apaga suavemente até a cor de fundo na parte de baixo da tela; onde quer que o iOS corte, a faixa tem exatamente a mesma cor e o corte some. Teste novo confere, no claro e no escuro, que a borda de baixo é a cor de fundo pura.
 - **v5.4.1** — **faixa preta embaixo, de vez.** A causa era um defeito do iOS em apps instalados na tela de início: depois que o teclado abre e fecha, o iOS deixa a área do app encolhida até o app ser fechado à força (a barra sobe e sobra uma faixa preta). Agora, ao fechar o teclado ou voltar para o app, o Papelada percebe que a tela ficou menor e força o iOS a recalcular o tamanho, sem perder a posição da rolagem. Substitui a tentativa da v5.4.0 (rolagem de 0 px), que não resolvia.
 - **v5.4.0** — **barra centralizada e tela inteira.** O **+** foi para o meio da barra, entre Ferramentas e Ajustes, em círculo azul preenchido (a ação principal no centro, como nos apps de referência); a barra fica sempre centralizada. O fundo com brilho agora vai até a borda de baixo do iPhone — antes, quando o iOS encurtava a área do app (por exemplo depois de fechar o teclado), aparecia uma faixa preta cortando a tela; ao fechar o teclado o app também força o iOS a recalcular a altura. Em iPad e computador a coluna fica um pouco mais larga e com mais respiro no topo.
 - **v5.3.0** — **ícone novo.** Pilha de folhas nas cores do app (ciano, âmbar e índigo) com a folha da frente e o selo **PDF** em degradê, sobre o fundo índigo com o mesmo brilho do app: diz *papelada* e *PDF* ao mesmo tempo e continua legível pequeno na tela de início. Fonte do desenho em `icons/src/icones.html` (proposta A).
@@ -95,6 +96,7 @@ npm run build      # monta dist/ (o que é publicado)
 - **v1.0.0** — **primeira versão (PWA).** Tirar senha (qpdf, mantém o texto), Juntar PDFs e PDF para Word (texto editável ou visual idêntico), instalável no iPhone e funcionando sem internet.
 
 ## Decisões de design
+- **Brilho de fundo some antes da borda de baixo (02/12/2026).** Não dá para impedir o iOS de encurtar a área do app; dá para fazer o corte não aparecer. Elementos de tela cheia que não sejam a cor de fundo pura devem terminar na cor de fundo.
 - **+ no centro da barra (01/12/2026).** Substitui o + separado à direita (estilo iOS 26) da v5.2: a ação principal no meio é o padrão mais reconhecível e deixa a barra simétrica.
 - **Ícone: pilha com selo PDF (01/12/2026).** Escolhido entre 3 propostas (pilha, folha de vidro, monograma P) por juntar o nome e a função e ser o mais legível em 60 px.
 - **Toda opção visual tem prévia (01/12/2026).** Escolher entre opções sem ver o efeito não faz sentido; onde a opção muda a aparência do PDF, a tela mostra o resultado antes de salvar.
