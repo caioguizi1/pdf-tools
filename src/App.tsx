@@ -32,9 +32,11 @@ export default function App() {
   const [visitadas, setVisitadas] = useState<Set<IdFerramenta>>(() => new Set(FERRAMENTAS.map((f) => f.id).filter((id) => id === rota)));
   useEffect(() => { if (!ehAba(rota) && rota !== 'edit') setVisitadas((v) => (v.has(rota) ? v : new Set(v).add(rota))); }, [rota]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [rota]);
+  // trocar de aba é instantâneo (como no iOS); deslizar é só para entrar e sair de uma tela
+  const entreAbas = anterior != null && ehAba(anterior) && ehAba(rota);
   const dir = ehVolta(anterior, rota) ? 'dir-b' : 'dir-f';
   return (
-    <div id="app" className={`${dir}${anterior ? ' trocou' : ''}`} data-rota={rota}>
+    <div id="app" className={`${dir}${anterior && !entreAbas ? ' trocou' : ''}`} data-rota={rota}>
       <main>
         <section className="view screen" id="v-home" hidden={rota !== 'home'}><Inicio /></section>
         <section className="view screen" id="v-settings" hidden={rota !== 'settings'}><Ajustes /></section>

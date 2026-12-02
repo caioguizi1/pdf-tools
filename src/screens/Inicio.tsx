@@ -9,8 +9,14 @@ import { Button, Segmented } from '../ui/Controls';
 import { FerramentaIco, Ico } from '../ui/Ico';
 
 /* ================= Início ================= */
+/** A cascata de entrada das listas é só na abertura do app; ao voltar para o início, ele já está lá. */
+let jaEntrou = false;
 export function Inicio() {
   const s = useInicio();
+  const [entrada] = useState(() => !jaEntrou);
+  useEffect(() => { const t = setTimeout(() => { jaEntrou = true; }, 900); return () => clearTimeout(t); }, []);
+  const [anima, setAnima] = useState(entrada);
+  useEffect(() => { if (!anima) return; const t = setTimeout(() => setAnima(false), 900); return () => clearTimeout(t); }, [anima]);
   return (
     <>
       <div className="top">
@@ -18,13 +24,13 @@ export function Inicio() {
         <button type="button" className="pill-btn" id="edit-home" onClick={() => ir('edit')}>Editar</button>
       </div>
       {s.cartoes.length > 0 && (
-        <div className="feat anima" id="h-feat">
+        <div className={`feat${anima ? ' anima' : ''}`} id="h-feat">
           {s.cartoes.map((id, i) => <Destaque key={id} id={id} largo={s.cartoes.length % 2 === 1 && i === 0} n={i} />)}
         </div>
       )}
       <h2 id="h-list-t" hidden={!s.lista.length}>{s.cartoes.length ? 'Todas as ferramentas' : 'Ferramentas'}</h2>
       {s.lista.length > 0 && (
-        <div className="list anima" id="h-list">
+        <div className={`list${anima ? ' anima' : ''}`} id="h-list">
           {s.lista.map((id, i) => {
             const f = ferramenta(id);
             return (

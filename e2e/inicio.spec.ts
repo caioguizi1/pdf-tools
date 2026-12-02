@@ -26,6 +26,8 @@ test.describe('Início, aparência e versão', () => {
     await expect(page.locator('#tab-set')).toHaveAttribute('aria-current', /.*/);
     await page.locator('#tab-home').click();
     await expect(page.locator('#v-home')).toBeVisible();
+    // voltar ao início não "recarrega": nada anima (a cascata da lista é só na abertura; trocar de aba é instantâneo)
+    expect(await page.evaluate(() => document.getAnimations().filter(a => (a.effect as KeyframeEffect | null)?.target?.closest?.('#v-home')).length)).toBe(0);
     expect(erros).toEqual([]);
   });
 
