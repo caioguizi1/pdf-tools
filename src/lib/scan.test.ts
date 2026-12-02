@@ -1,6 +1,6 @@
-import { createRequire } from 'node:module';
+// @ts-nocheck — testes vindos da v5 (JavaScript); o motor testado (scan.ts) é tipado.
 import { describe, expect, it } from 'vitest';
-const Scan = createRequire(import.meta.url)('../scan.js');
+import * as Scan from './scan';
 
 /* Imagem sintética W×H: fundo + folha (quadrilátero) com "linhas de texto" + ruído. */
 function cena({ W = 320, H = 240, fundo = [70, 48, 30], papel = [244, 242, 236], quad, ruido = 12, luz = 0 }){

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { abrir, evidencia, problemasNaTela } from './util';
 
@@ -16,7 +17,7 @@ test.describe('Início, aparência e versão', () => {
     for (const nome of FERRAMENTAS) {
       await page.locator('#v-home .tool', { hasText: nome }).click();
       await expect(page.locator('#navtitle')).toHaveText(nome);
-      await expect(page.locator('#tabbar')).toHaveClass(/off/); // nas ferramentas a barra de baixo sai
+      await expect(page.locator('#tabbar')).toBeHidden(); // nas ferramentas a barra de baixo sai
       await page.locator('#back').click();
       await expect(page.locator('#v-home')).toBeVisible();
     }
@@ -71,8 +72,8 @@ test.describe('Início, aparência e versão', () => {
 
   test('Ajustes: só a versão atual, discreta (o histórico fica no GitHub)', async ({ page }, info) => {
     await abrir(page, 'settings');
-    const pkg = require('../package.json').version;
-    await expect(page.locator('#ver')).toHaveText('Papelada ' + pkg);
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+    await expect(page.locator('#ver')).toHaveText('Papelada · v' + pkg);
     await expect(page.locator('#versoes')).toHaveCount(0);
     await expect(page.locator('main')).not.toContainText('internet');
     await evidencia(page, info, 'ajustes');
@@ -86,11 +87,11 @@ test.describe('Início, aparência e versão', () => {
     await page.locator('[data-set="pdf.icones"] [data-v=emoji]').click();
     await page.locator('#tab-home').click();
     await expect(page.locator('.card .emo').first()).toBeVisible();
-    await expect(page.locator('.card .tile .ic').first()).toBeHidden();
+    await expect(page.locator('.card .ico svg').first()).toBeHidden();
     await evidencia(page, info, 'início claro com emoji');
     await page.reload();
     expect(await tema()).toBe('light');
-    expect(await page.evaluate(() => document.documentElement.dataset.icons)).toBe('emoji');
+    await expect(page.locator('.card .emo').first()).toBeVisible(); // lembrou o emoji
     await page.goto('./#settings'); await page.locator('[data-set="pdf.tema"] [data-v=escuro]').click(); expect(await tema()).toBe('dark');
   });
 

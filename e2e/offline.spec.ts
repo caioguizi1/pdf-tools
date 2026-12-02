@@ -14,7 +14,7 @@ test.describe('Botão + (escolher o arquivo primeiro)', () => {
     await page.locator('#sh-acts .sact[data-id=merge]').click();
     await expect(page.locator('#v-merge')).toBeVisible();
     await senha(page, '12345');
-    await expect(page.locator('#l-merge .row')).toHaveCount(1);
+    await expect(page.locator('#l-merge .item')).toHaveCount(1);
     expect(erros).toEqual([]);
   });
 

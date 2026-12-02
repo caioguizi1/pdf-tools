@@ -1,13 +1,13 @@
 /**
  * Gera os PDFs fictícios usados nos testes E2E (e2e/fixtures/). Nada aqui é documento real.
- * Usa as mesmas bibliotecas do app (vendor/). As fotos (mesa, claro, semPapel) são imagens sintéticas.
+ * Usa as mesmas bibliotecas do app (pdf-lib e qpdf do npm). As fotos (mesa, claro, semPapel) são imagens sintéticas.
  * Uso: node scripts/gerar-fixtures.mjs
  */
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
-const PDFLib = require('../vendor/pdf-lib.min.js');
-const Module = require('../vendor/qpdf.js');
+const PDFLib = require('pdf-lib');
+const Module = require('@neslinesli93/qpdf-wasm');
 const { PDFDocument, StandardFonts, rgb } = PDFLib;
 const OUT = new URL('../e2e/fixtures/', import.meta.url);
 const salvar = (n, b) => { writeFileSync(new URL(n, OUT), b); console.log(n, b.length, 'bytes'); };
@@ -36,7 +36,7 @@ async function pesado(){ // muitas páginas, sem object streams: dá para compri
   return doc.save({ useObjectStreams: false });
 }
 async function qpdf(bytes, args){
-  const q = await Module({ locateFile: () => new URL('../vendor/qpdf.wasm', import.meta.url).pathname, print(){}, printErr(){} });
+  const q = await Module({ locateFile: () => require.resolve('@neslinesli93/qpdf-wasm/dist/qpdf.wasm'), print(){}, printErr(){} });
   q.FS.writeFile('/i.pdf', bytes); q.callMain([...args.slice(0, -2), '/i.pdf', '/o.pdf']); return q.FS.readFile('/o.pdf');
 }
 

@@ -1,15 +1,14 @@
 /**
- * Muda a versão em todos os lugares de uma vez: package.json, nucleo.js (VERSAO), sw.js (cache)
- * e os ?v= dos scripts no index.html. A nota da versão vai no README (## Versões).
- * Uso: npm run versao -- 4.2.0
+ * Muda a versão do app. A fonte é o package.json: o app lê de lá no build (Ajustes e o aviso
+ * "Atualizado para vX"), e o cache offline muda sozinho a cada build (vite-plugin-pwa).
+ * A nota da versão vai no README (## Versões) — src/lib/versao.test.ts confere.
+ * Uso: npm run versao -- 6.0.0
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const v = process.argv[2];
 if (!/^\d+\.\d+\.\d+$/.test(v ?? '')) { console.error('Uso: npm run versao -- X.Y.Z'); process.exit(1); }
-const troca = (arq, re, por) => { const s = readFileSync(arq, 'utf8'), n = s.replace(re, por); if (n === s) throw new Error(`nada mudou em ${arq}`); writeFileSync(arq, n); };
-troca('package.json', /"version": "[^"]+"/, `"version": "${v}"`);
-troca('nucleo.js', /const VERSAO = '[^']+'/, `const VERSAO = '${v}'`);
-troca('sw.js', /const VERSAO = '[^']+'/, `const VERSAO = '${v}'`);
-troca('index.html', /\?v=[\d.]+"/g, `?v=${v}"`);
+const s = readFileSync('package.json', 'utf8'), n = s.replace(/"version": "[^"]+"/, `"version": "${v}"`);
+if (n === s) throw new Error('nada mudou em package.json');
+writeFileSync('package.json', n);
 console.log(`Versão ${v} aplicada. Falta: nota em README (## Versões).`);

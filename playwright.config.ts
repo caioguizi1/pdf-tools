@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
  * Testes de ponta a ponta (E2E): o app de verdade, num navegador, do jeito que você usa.
  * Rodam no GitHub a cada mudança (workflow "Testar e publicar") e só publicam se passarem.
  * Evidência: relatório HTML com print de cada etapa (artefato "evidencias-e2e" na execução).
- * Local: `npm run e2e` (sobe o app com scripts/servidor.mjs).
+ * Local: `npm run e2e` (sobe o build com `vite preview`; rode `npx vite build` antes).
  */
 export default defineConfig({
   testDir: 'e2e',
@@ -35,7 +35,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'node scripts/servidor.mjs . 4173',
+    command: 'npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173/pdf-tools/',
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,

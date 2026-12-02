@@ -1,0 +1,471 @@
+/*
+ * Papelada — mesmo sistema visual do Fluxo (mesmas peças, medidas e movimento), com a identidade do ícone:
+ * noite índigo com luz azul e ciano. Vidro (estilo Liquid Glass) só no que fica fixo: barra, janelas, avisos.
+ */
+/* Geist (OFL) — só o subconjunto latino (cobre português): 1 arquivo, ~29 KB, guardado offline */
+@font-face {
+  font-family: 'Geist Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('./assets/fonts/geist-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: dark;
+  /* base */
+  --bg: #07080d;
+  --card: #0f111a;
+  --card2: #181b27;
+  --card3: #232738;
+  --line: rgba(255, 255, 255, 0.07);
+  /* texto (≥ 4,6:1 em todos os fundos) */
+  --text: #f1f3fa;
+  --mut: #a8adc4;
+  --dim: #8a8fa3;
+  /* marca */
+  --acc: #5b7cff;
+  --acc-hi: #93a8ff;
+  --acc-lo: #2d44b8;
+  --acc-grad: linear-gradient(135deg, #7e98ff 0%, #5672f5 55%, #3d56d6 100%);
+  --cia: #2fc6dc;
+  /* semântica */
+  --ok: #5fe3b3;
+  --bad: #ff7a8a;
+  --warn: #f2b35b;
+  /* vidro */
+  --glass: rgba(16, 18, 30, 0.74);
+  --glass-strong: rgba(12, 13, 22, 0.93);
+  --glass-brd: rgba(255, 255, 255, 0.09);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --blur: blur(28px) saturate(170%);
+  /* forma */
+  --r: 22px;
+  --sat: env(safe-area-inset-top);
+  --sab: env(safe-area-inset-bottom);
+  --font: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; min-width: 0 }
+html, body { background: var(--bg); color: var(--text); font: 16px/1.35 var(--font); -webkit-font-smoothing: antialiased; overscroll-behavior: none }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100% }
+body { min-height: 100dvh; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer }
+button:disabled { cursor: default }
+input { font: inherit; color: inherit; -webkit-user-select: text; user-select: text }
+a, img, canvas { -webkit-user-drag: none }
+html.sheet-open body { overflow: hidden }
+:focus-visible { outline: 2px solid var(--acc-hi); outline-offset: 2px }
+
+/* fundo: luz índigo no alto, ciano à direita; some antes da borda de baixo (o iOS às vezes corta a área do app
+   embaixo e não pinta o que é fixo ali — terminando na cor de fundo, o corte não aparece) */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+  background:
+    radial-gradient(70% 45% at 10% -5%, rgba(91, 124, 255, 0.26), transparent 70%),
+    radial-gradient(55% 38% at 108% 10%, rgba(47, 198, 220, 0.16), transparent 70%),
+    radial-gradient(70% 40% at 50% 92%, rgba(91, 124, 255, 0.08), transparent 70%);
+}
+
+.mut { color: var(--mut) } .dim { color: var(--dim) }
+
+/* ===== layout ===== */
+#app { max-width: 560px; margin: 0 auto; min-height: 100dvh; overflow-x: clip }
+.screen { padding: calc(var(--sat) + 18px) 18px calc(var(--sab) + 120px) }
+h1 { font-size: 31px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.15 }
+h2 { font-size: 19px; font-weight: 650; letter-spacing: -0.02em; margin: 28px 2px 12px }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; min-height: 40px }
+.marca { background: linear-gradient(100deg, var(--text) 35%, color-mix(in srgb, var(--cia) 70%, var(--text))); -webkit-background-clip: text; background-clip: text; color: transparent }
+.dica { font-size: 13px; color: var(--mut); margin: 8px 2px 0; line-height: 1.4 }
+.lab { font-size: 13px; color: var(--mut); margin: 16px 2px 8px; font-weight: 550 }
+.opts > .lab:first-child { margin-top: 0 }
+.footnote { color: var(--dim); font-size: 12px; text-align: center; margin-top: 26px }
+.empty { text-align: center; color: var(--mut); padding: 18px 20px 6px; font-size: 14px }
+
+/* troca de tela: ir desliza da direita, voltar da esquerda (só depois da 1ª troca) */
+.view[hidden] { display: none }
+@keyframes ida { from { opacity: 0; transform: translateX(26px) } }
+@keyframes volta { from { opacity: 0; transform: translateX(-26px) } }
+#app.trocou.dir-f .view:not([hidden]) { animation: ida 0.3s cubic-bezier(0.22, 1, 0.36, 1) }
+#app.trocou.dir-b .view:not([hidden]) { animation: volta 0.3s cubic-bezier(0.22, 1, 0.36, 1) }
+@media (prefers-reduced-motion: reduce) { #app .view:not([hidden]) { animation: none !important } }
+
+/* ===== listas ===== */
+.list { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden }
+.item { display: flex; align-items: center; gap: 12px; padding: 13px 16px; width: 100%; text-align: left; border-bottom: 1px solid var(--line); min-height: 64px }
+.item:last-child { border-bottom: 0 }
+button.item:active { background: var(--card2) }
+.ico { width: 38px; height: 38px; border-radius: 12px; background: var(--card3); color: var(--acc-hi); display: grid; place-items: center; font-size: 18px; flex: none }
+.item .m { min-width: 0; flex: 1 }
+.item .t { font-size: 15px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.item .s { font-size: 12.5px; color: var(--mut); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.item .s.s2 { white-space: normal; line-height: 1.35 }
+.item > .dim { display: grid; place-items: center; flex: none }
+
+/* figura da ferramenta: ícone na cor dela em círculo tingido (o "Estilo B" das categorias do Fluxo) */
+.ico.cat { border-radius: 50%; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent) }
+.ico.cat.g { width: 48px; height: 48px }
+.ico.emo-t .emo { font-size: 20px; line-height: 1 }
+.ico.cat.g .emo { font-size: 24px }
+[data-theme='light'] .ico.cat { color: color-mix(in srgb, var(--c) 68%, #000); background: color-mix(in srgb, var(--c) 18%, #fff) }
+.emo { font-size: 1.05em; line-height: 1; margin-inline-end: 6px }
+.ico > .emo, .seg-label > .emo { margin: 0 }
+
+/* respiro padrão entre ícone e texto */
+.ic-l { flex: none; margin-inline-end: 6px; vertical-align: -0.2em }
+.ico .ic-l, .tab .ic-l, .fab .ic-l, .seg-label > .ic-l, .mini .ic-l, .tg .ic-l, .grip .ic-l, .pick-ic .ic-l, .tools .ic-l, .ctools .ic-l, .okc .ic-l, .okb .ic-l, .pgx .ic-l, .pgcr .ic-l, .item > .dim .ic-l, .go .ic-l, .nav-back .ic-l, .thumb .ic-l { margin-inline-end: 0 }
+
+/* ===== início ===== */
+.pill-btn { height: 36px; padding: 0 16px; border-radius: 99px; font-weight: 600; font-size: 15px; color: var(--text);
+  background: var(--glass); border: 1px solid var(--glass-brd); box-shadow: var(--glass-hi); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); transition: transform 0.12s }
+.pill-btn:active { transform: scale(0.94) }
+.pill-btn.forte { color: #fff; background: var(--acc-grad); border-color: transparent; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 18px rgba(91, 124, 255, 0.32) }
+.feat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+/* cartão em destaque: a peça escura com brilho que é a assinatura (fica escura também no modo claro, como o card do Fluxo) */
+.card.tool {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; text-align: left; padding: 16px; min-height: 132px; border-radius: 24px;
+  background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--c) 34%, transparent), transparent 60%), radial-gradient(90% 90% at 100% 100%, rgba(91, 124, 255, 0.22), transparent 60%), var(--card);
+  border: 1px solid var(--glass-brd); box-shadow: var(--glass-hi), 0 18px 44px rgba(10, 14, 60, 0.32);
+}
+.card.tool.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; min-height: 0; padding: 18px }
+.card.tool .m { flex: 1; min-width: 0 }
+.card.tool .tn { font-size: 17px; font-weight: 650; letter-spacing: -0.01em }
+.card.tool.wide .tn { font-size: 19px }
+.card.tool .tn, .card.tool .td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.card.tool .td { font-size: 13.5px; color: var(--mut); margin-top: 2px }
+.card.tool:not(.wide) .m { width: 100% }
+.card.tool .go { position: absolute; right: 14px; top: 16px; color: var(--dim) }
+.card.tool.wide .go { position: static }
+[data-theme='light'] .card.tool { --card: #121528; --line: rgba(255, 255, 255, 0.08); --text: #f4f6fc; --mut: #b4bad2; --dim: #9ea4bc; --glass-brd: rgba(255, 255, 255, 0.1); color: var(--text); box-shadow: 0 18px 40px -10px rgba(25, 35, 110, 0.42) }
+[data-theme='light'] .card.tool .ico.cat { color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent) }
+
+/* entrada das listas (CSS puro, como no Fluxo) */
+@keyframes entra { from { opacity: 0; transform: translateY(8px) } }
+.anima > * { animation: entra 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; animation-delay: calc(0.04s + var(--n, 0) * 0.035s) }
+@media (prefers-reduced-motion: reduce) { .anima > * { animation: none } }
+
+/* Editar início */
+.erow { gap: 10px; padding: 8px 10px 8px 6px; min-height: 60px; transition: opacity 0.2s, box-shadow 0.2s; background: var(--card); position: relative }
+.erow.off .ico, .erow.off .m { opacity: 0.4 }
+.erow.drag { z-index: 2; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4); border-radius: 14px; transition: none }
+.grip { width: 36px; height: 44px; display: grid; place-items: center; color: var(--dim); touch-action: none; cursor: grab; flex: none; border-radius: 10px }
+.tg { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--dim); flex: none; transition: color 0.15s, background 0.15s }
+.tg:active { background: var(--card2) }
+.tg[aria-pressed='true'] { color: var(--acc-hi) }
+.tg.star[aria-pressed='true'] { color: var(--warn) }
+.tg.star[aria-pressed='true'] svg { fill: currentColor }
+.tg:disabled { opacity: 0.3 }
+
+/* ===== barra de abas (vidro) ===== */
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px 14px calc(var(--sab) + 8px); pointer-events: none }
+.tabbar[hidden] { display: none }
+.tabs {
+  position: relative; pointer-events: auto; max-width: 340px; margin: 0 auto; display: grid; grid-template-columns: 1fr 72px 1fr; align-items: center; touch-action: none;
+  background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  border-radius: 28px; padding: 6px; border: 1px solid var(--glass-brd); box-shadow: var(--glass-hi), 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+.tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 550; color: var(--dim); padding: 6px 0; border-radius: 20px; transition: color 0.2s; -webkit-user-drag: none }
+.tab svg { width: 22px; height: 22px }
+.tab.on { color: var(--text) }
+.tab-ic, .tab-l { position: relative } .tab-ic { display: grid; place-items: center }
+.tabs .tab-pill { position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px - 72px) / 2); border-radius: 20px; background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); transition: transform 0.38s cubic-bezier(0.32, 1.25, 0.5, 1), scale 0.25s ease, background 0.2s; will-change: transform; pointer-events: none }
+.tabs[data-tab='settings'] .tab-pill { transform: translateX(calc(100% + 72px)) }
+.tabs.arrastando .tab-pill { transition: none; scale: 1.08; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px rgba(0, 0, 0, 0.35) }
+.tabs.arrastando .tab.alvo { color: var(--text) }
+.tabs.arrastando .tab.on:not(.alvo) { color: var(--dim) }
+.fab { position: relative; width: 56px; height: 56px; margin: 0 auto; border-radius: 20px; background: var(--acc-grad); color: #fff; display: grid; place-items: center; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 10px 28px rgba(91, 124, 255, 0.45); transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3) }
+.fab:active { transform: scale(0.88); transition-duration: 0.08s }
+.fab input, .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none }
+@media (prefers-reduced-motion: reduce) { .tabs .tab-pill, .seg .seg-pill { transition: none } }
+
+/* ===== botões & controles ===== */
+.btn { display: flex; align-items: center; justify-content: center; gap: 0; width: 100%; padding: 15px 16px; border-radius: 18px; font-weight: 650; font-size: 17px; text-align: center; transition: opacity 0.2s, transform 0.12s }
+.btn.primary { color: #fff; background: var(--acc-grad); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 24px rgba(91, 124, 255, 0.3) }
+.btn.ghost { background: var(--card2); border: 1px solid var(--line) }
+.btn.link { background: none; color: var(--mut); font-weight: 500; font-size: 15px; padding: 12px }
+.btn:disabled { opacity: 0.35; box-shadow: none }
+.btn .ic-l { width: 19px; height: 19px; margin-inline-end: 8px }
+.seg { position: relative; display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; background: var(--card2); border-radius: 14px; padding: 3px }
+.seg button { position: relative; padding: 9px 4px; border-radius: 11px; font-weight: 600; font-size: 15px; color: var(--mut); transition: color 0.2s; min-height: 40px }
+.seg button.on { color: var(--text) }
+.seg .seg-pill { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); transform: translateX(calc(var(--i) * 100%));
+  border-radius: 11px; background: var(--card3); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); transition: transform 0.36s cubic-bezier(0.32, 1.25, 0.5, 1), background 0.25s; will-change: transform; pointer-events: none }
+.seg { touch-action: pan-y }
+.seg.arrastando .seg-pill { transition: none; scale: 1.04 }
+.seg-label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap }
+.seg-label > .lucide { flex: none; width: 15px; height: 15px; opacity: 0.9 }
+.seg-label .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.25) }
+.field { display: block; background: var(--card2); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; width: 100%; outline: 0; font-size: 16px; min-height: 50px; transition: border-color 0.15s, background 0.15s }
+.field:focus, .field:focus-within { border-color: color-mix(in srgb, var(--acc) 70%, transparent); background: color-mix(in srgb, var(--acc) 7%, var(--card2)) }
+.field::placeholder, .field input::placeholder { color: var(--dim) }
+/* campo com ícone e sufixo (nome do arquivo .pdf, texto da marca) */
+.field.com-sufixo { display: flex; align-items: center; gap: 10px; padding: 0 14px }
+.field.com-sufixo input { flex: 1; background: none; border: 0; outline: 0; font-size: 16px; min-height: 48px }
+.field.com-sufixo > .lucide { color: var(--dim); flex: none }
+.field.com-sufixo:focus-within > .lucide { color: var(--acc-hi) }
+.field.com-sufixo em { font-style: normal; color: var(--dim); flex: none }
+.campos { display: grid; gap: 10px }
+.campo { display: grid; gap: 7px }
+.campo > span:first-child:not(.field) { font-size: 13px; color: var(--mut); font-weight: 550; padding-left: 2px }
+.item.campo-item { padding: 10px 12px; min-height: 0 }
+/* chave liga/desliga (a do Fluxo) */
+.fs-sw { width: 50px; height: 30px; border-radius: 99px; background: var(--card3); position: relative; flex: none; cursor: pointer; transition: background 0.2s }
+.fs-sw.on { background: var(--ok) }
+.fs-sw i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left 0.2s cubic-bezier(0.3, 1.3, 0.5, 1); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25) }
+.fs-sw.on i { left: 23px }
+.fs-sw i { pointer-events: none }
+.fs-sw input { position: absolute; inset: 0; z-index: 1; opacity: 0; margin: 0; cursor: pointer; width: 100%; height: 100% }
+.fs-sw:focus-within { outline: 2px solid var(--acc-hi); outline-offset: 2px }
+.aj-sw { align-items: center }
+.aj-sw .t { white-space: normal }
+.aj-sw .s { white-space: normal; line-height: 1.35 }
+
+/* ===== telas de ferramenta ===== */
+.tela-f { padding: 0 18px calc(var(--sab) + 40px) }
+.tela-f.com-barra { padding-bottom: calc(var(--sab) + 120px) }
+.navbar { position: sticky; top: 0; z-index: 15; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0 -18px; padding: calc(var(--sat) + 6px) 10px 6px;
+  transition: background 0.2s, border-color 0.2s; border-bottom: 1px solid transparent }
+.navbar.rolou { background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-bottom-color: var(--line) }
+.nav-back { justify-self: start; display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 0 12px 0 4px; border-radius: 99px; color: var(--acc-hi); font-weight: 550; font-size: 16px;
+  background: var(--glass); border: 1px solid var(--glass-brd); box-shadow: var(--glass-hi); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur) }
+.nav-back:active { transform: scale(0.95) }
+.nav-t { font-size: 16px; font-weight: 650; opacity: 0; transition: opacity 0.2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56vw }
+.navbar.rolou .nav-t { opacity: 1 }
+.tool-head { display: flex; align-items: center; gap: 14px; margin: 14px 2px 4px }
+.tool-head h1 { font-size: 28px }
+.tool-head p { font-size: 14px; margin-top: 2px }
+.intro { margin: 18px 2px 14px }
+
+/* escolher arquivo */
+.pick { position: relative; display: flex; align-items: center; gap: 14px; padding: 18px; min-height: 92px; border-radius: var(--r); cursor: pointer; text-align: left;
+  background: color-mix(in srgb, var(--acc) 6%, var(--card)); border: 1.5px dashed color-mix(in srgb, var(--acc) 42%, transparent); transition: background 0.15s, border-color 0.15s, transform 0.12s }
+.pick:active { transform: scale(0.985) }
+.pick.over { background: color-mix(in srgb, var(--acc) 14%, var(--card)); border-color: var(--acc) }
+.pick-ic { width: 48px; height: 48px; border-radius: 15px; display: grid; place-items: center; flex: none; color: var(--acc-hi); background: color-mix(in srgb, var(--acc) 16%, transparent) }
+.pick-t { display: grid; gap: 2px; min-width: 0 }
+.pick-t b { font-size: 16.5px; font-weight: 650 }
+.pick-t span { font-size: 13px; color: var(--mut) }
+.pick.small { min-height: 58px; padding: 10px 14px; margin-top: 10px; border-style: solid; border-color: var(--line); background: var(--card) }
+.pick.small .pick-ic { width: 38px; height: 38px; border-radius: 12px }
+.pick.small .pick-t b { font-size: 15px; font-weight: 600; color: var(--acc-hi) }
+.list + .pick.small { margin-top: 10px }
+
+/* arquivo escolhido */
+.item.file { gap: 12px; min-height: 66px }
+.thumb { width: 38px; height: 46px; border-radius: 7px; background: var(--card3); display: grid; place-items: center; overflow: hidden; flex: none; color: var(--dim) }
+.thumb-c { display: contents }
+.thumb canvas { width: 100%; height: 100%; object-fit: cover; display: block; background: #fff }
+.mini { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--card2); color: var(--mut); flex: none }
+.mini:disabled { opacity: 0.3 }
+.mini.x { color: var(--bad) }
+.mini:active:not(:disabled) { background: var(--card3) }
+
+/* aviso, progresso, resultado */
+.status { font-size: 14px; color: var(--mut); margin: 14px 4px 0; min-height: 0; line-height: 1.4 }
+.status:empty { margin: 0 }
+.status.bad { color: var(--bad) }
+.status.ok { color: var(--ok) }
+.prog { height: 6px; border-radius: 4px; background: var(--card2); margin: 12px 2px 0; overflow: hidden }
+.prog[hidden] { display: none }
+.prog i { display: block; height: 100%; background: var(--acc-grad); border-radius: 4px; transition: width 0.3s }
+.result { margin-top: 16px; padding: 14px; border-radius: var(--r); background: linear-gradient(135deg, color-mix(in srgb, var(--ok) 9%, var(--card)), var(--card)); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent) }
+.result[hidden] { display: none }
+.result .head { display: flex; align-items: center; gap: 12px }
+.result .m { flex: 1; min-width: 0 }
+.result .nm { font-weight: 650; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.result .meta { font-size: 13px; color: var(--mut); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.pv { position: relative; flex: none }
+.pv .thumb { width: 44px; height: 56px }
+.okb { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px; border-radius: 50%; background: var(--ok); color: #05261a; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--card) }
+.okc { width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); display: grid; place-items: center; flex: none }
+.ver { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 99px; background: var(--card2); border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--acc-hi); flex: none }
+.ver .ic-l { margin: 0 }
+.acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px }
+.acts .btn { padding: 13px 10px; font-size: 15.5px; border-radius: 15px }
+
+/* barra de ação fixa (vidro) */
+.actbar { position: fixed; z-index: 14; left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 14px calc(var(--sab) + 10px);
+  background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-top: 1px solid var(--glass-brd) }
+.actbar .btn { flex: 1 }
+.ainfo { font-size: 13px; color: var(--mut); flex: 0 1 auto; max-width: 42%; line-height: 1.25 }
+.ainfo:empty { display: none }
+
+/* prévias */
+.prevbox { display: grid; justify-items: center; gap: 8px; padding: 16px 14px 12px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); margin: 0 0 12px }
+.prevbox canvas { max-width: 100%; border-radius: 3px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35), 0 0 0 0.5px var(--line) }
+.prevbox small { font-size: 12.5px; color: var(--mut) }
+.prevbox.fixa { position: sticky; top: calc(var(--sat) + 58px); z-index: 5; margin-top: 16px; background: var(--glass-strong); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); padding: 10px 12px 8px }
+.prevbox.fixa canvas { max-height: 170px; width: auto !important; height: auto !important; max-width: 100% }
+
+/* Organizar */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; margin-top: 4px }
+.th { display: grid; justify-items: center; gap: 6px }
+.th .pg { position: relative; width: 100%; aspect-ratio: 0.72; border-radius: 10px; background: var(--card2); display: grid; place-items: center; overflow: hidden; border: 2px solid transparent; transition: border-color 0.15s, transform 0.12s }
+.th[aria-pressed='true'] .pg { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--card2)) }
+.th:active .pg { transform: scale(0.96) }
+.pgc-i { display: grid; place-items: center; width: 100%; height: 100%; transition: transform 0.25s }
+.pgc-i canvas { max-width: 88%; max-height: 88%; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); background: #fff }
+.ck { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0, 0, 0, 0.35); border: 1.5px solid rgba(255, 255, 255, 0.8); color: transparent; display: grid; place-items: center }
+.th[aria-pressed='true'] .ck { background: var(--acc); border-color: var(--acc); color: #fff }
+.th .num { font-size: 12.5px; color: var(--mut); font-weight: 600 }
+.tools { position: sticky; bottom: calc(var(--sab) + 86px); z-index: 4; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin-top: 16px; padding: 6px; border-radius: 22px;
+  background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--glass-brd); box-shadow: var(--glass-hi), 0 10px 30px rgba(0, 0, 0, 0.35) }
+.tools button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border-radius: 16px; font-size: 11.5px; font-weight: 550; color: var(--text); white-space: nowrap }
+.tools button:active:not(:disabled) { background: var(--card2) }
+.tools button:disabled { opacity: 0.35 }
+.tools button.x { color: var(--bad) }
+
+/* Fotos para PDF */
+.pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px }
+.pages.vazio { grid-template-columns: 1fr }
+.pgc { position: relative; display: grid; gap: 6px; touch-action: manipulation; transition: transform 0.15s }
+.pgc.lift { z-index: 3; transition: none; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.45)) }
+.pgc.alvo .pgimg { outline: 2px solid var(--acc); outline-offset: 2px }
+.pgimg { width: 100%; aspect-ratio: 0.72; border-radius: 12px; background: var(--card2); display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line) }
+.pg-c { display: grid; place-items: center; width: 100%; height: 100% }
+.pg-c canvas { max-width: 100%; max-height: 100%; display: block }
+.pgx, .pgcr { position: absolute; top: 6px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(10, 12, 22, 0.62); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px) }
+.pgx { right: 6px } .pgcr { left: 6px }
+.pgn { font-size: 12px; color: var(--mut); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.pgn b { color: var(--text) }
+.ld { display: grid; place-items: center }
+.spin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--card3); border-top-color: var(--acc-hi); animation: gira 0.8s linear infinite }
+@keyframes gira { to { transform: rotate(1turn) } }
+.pick.addt { flex-direction: column; justify-content: center; align-items: center; text-align: center; aspect-ratio: 0.72; min-height: 0; padding: 10px; gap: 6px }
+.pages.vazio .pick.addt { aspect-ratio: auto; min-height: 150px }
+.pick.addt .ab { display: grid; justify-items: center; gap: 4px }
+.pick.addt b { font-size: 14.5px; font-weight: 650; color: var(--acc-hi) }
+.pick.addt .ab > span:last-child { font-size: 12px; color: var(--mut) }
+.pages:not(.vazio) .pick.addt .ab > span:last-child { display: none }
+.pages:not(.vazio) .pick.addt .pick-ic { width: 40px; height: 40px }
+.swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.swt { display: grid; justify-items: center; gap: 7px; padding: 8px 8px 10px; border-radius: 18px; background: var(--card); border: 1.5px solid var(--line); font-size: 14px; font-weight: 600; color: var(--mut); transition: border-color 0.15s, background 0.15s, color 0.15s }
+.swt[aria-pressed='true'] { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, var(--card)); color: var(--text) }
+.swt .sph, .swt .sw-c { width: 100%; aspect-ratio: 0.8; border-radius: 10px; background: var(--card2); display: grid; place-items: center; overflow: hidden }
+.swt .sw-c canvas { max-width: 100%; max-height: 100%; display: block }
+
+/* recorte (tela cheia) */
+.crop { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: #000; color: #fff; padding: var(--sat) 0 calc(var(--sab) + 8px) }
+.cbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 6px 8px }
+.cbar b { font-size: 16.5px; font-weight: 650 }
+.sh-btn { height: 38px; padding: 0 12px; border-radius: 12px; color: var(--acc-hi); font-weight: 550; font-size: 16px; justify-self: start }
+.cbar .sh-btn:last-child { justify-self: end }
+.sh-btn.forte { color: #fff; background: var(--acc-grad); padding: 0 18px; border-radius: 99px; font-weight: 650 }
+.cmode { padding: 4px 16px 8px; --card2: #1a1c28; --card3: #34384c; --mut: #b3b8cc; --text: #fff }
+.cstage { position: relative; flex: 1; margin: 6px 14px; touch-action: none }
+.cstage canvas, .cstage svg { position: absolute }
+.cstage [hidden] { display: none }
+#c-svg { overflow: visible }
+#c-shade { fill: rgba(0, 0, 0, 0.5) }
+#c-poly { fill: none; stroke: var(--acc); stroke-width: 2.5; vector-effect: non-scaling-stroke }
+.hd .hit { fill: transparent }
+.hd .ring { fill: rgba(91, 124, 255, 0.25); stroke: #fff; stroke-width: 2.5; vector-effect: non-scaling-stroke }
+.hd.on .ring { fill: var(--acc) }
+.loupe { width: 120px; height: 120px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); pointer-events: none; z-index: 2 }
+.cmsg { text-align: center; font-size: 14px; color: #b3b8cc; padding: 4px 20px 8px; min-height: 30px }
+.cfilter { padding: 4px 16px 8px; --card2: #1a1c28; --card3: #34384c; --mut: #b3b8cc; --text: #fff }
+.ctools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px 12px 0 }
+.ctools button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 14px; font-size: 12.5px; font-weight: 550; color: #fff }
+.ctools button:disabled { opacity: 0.35 }
+.ctools button:active:not(:disabled) { background: rgba(255, 255, 255, 0.08) }
+
+/* ===== janelas (vidro) — as do Fluxo ===== */
+.sheet-layer { position: fixed; inset: 0; z-index: 40 }
+.veil-wrap { position: absolute; inset: 0 }
+.veil { position: absolute; inset: 0; background: rgba(3, 4, 10, 0.6) }
+.sheet-pos { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto }
+.sheet { position: relative; max-height: 94dvh; display: flex; flex-direction: column; will-change: transform;
+  background: linear-gradient(180deg, rgba(22, 25, 42, 0.985), rgba(12, 13, 22, 0.985));
+  border-radius: 30px 30px 0 0; border: 1px solid var(--glass-brd); border-bottom: 0; box-shadow: var(--glass-hi), 0 -24px 60px rgba(0, 0, 0, 0.55) }
+.sheet::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: #0e0f18 }
+.grab-zone { padding: 10px 0 8px; cursor: grab; touch-action: none; flex: none }
+.grab { width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); margin: 0 auto }
+.sheet-body { overflow-y: auto; padding: 4px 20px calc(var(--sab) + 14px); overscroll-behavior: contain }
+.sfile { display: flex; align-items: center; gap: 14px; padding: 4px 2px 6px }
+.sfile .thumb { width: 46px; height: 58px; border-radius: 9px }
+.sfile .m { display: grid; gap: 2px; min-width: 0 }
+.sfile b { font-size: 16.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.sfile small { font-size: 13px; color: var(--mut) }
+.shint { font-size: 13.5px; color: var(--mut); margin: 6px 2px 12px }
+.sheet .list { background: var(--card2) }
+[data-theme='light'] .sheet .list { background: #fff }
+.sacts .item { min-height: 54px; padding: 8px 14px; animation: entra 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; animation-delay: calc(var(--n) * 0.03s) }
+.sacts .ico { width: 34px; height: 34px }
+.sacts .item.rec { background: color-mix(in srgb, var(--warn) 9%, var(--card)) }
+.sacts .item.rec .s { color: var(--warn) }
+.abrir .btn.link { margin-top: 6px }
+.toast-host { position: fixed; left: 0; right: 0; bottom: calc(var(--sab) + 100px); display: flex; justify-content: center; z-index: 60; pointer-events: none }
+.toast { pointer-events: auto; display: flex; gap: 14px; align-items: center; white-space: nowrap; padding: 11px 16px; border-radius: 16px; font-weight: 600; font-size: 14.5px;
+  background: rgba(30, 34, 54, 0.86); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--glass-brd); box-shadow: var(--glass-hi), 0 10px 30px rgba(0, 0, 0, 0.45); color: #f1f3fa }
+html.sheet-open .toast-host { bottom: auto; top: calc(var(--sat) + 12px) }
+
+/* diálogo de senha */
+.ov { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(3, 4, 10, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px) }
+.dlg { width: min(340px, 100%); padding: 22px 18px 16px; border-radius: 26px; background: var(--card); border: 1px solid var(--glass-brd); box-shadow: var(--glass-hi), 0 24px 60px rgba(0, 0, 0, 0.5); display: grid; gap: 10px; text-align: center }
+.dlg h3 { font-size: 18px; font-weight: 650 }
+.dlg p { font-size: 14px; color: var(--mut); word-break: break-word }
+.dlg p.bad { color: var(--bad) }
+.dlg .field { text-align: center; margin-top: 4px }
+.db { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px }
+.db .btn { padding: 13px; font-size: 16px }
+
+/* visualizador */
+.viewer { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg) }
+.vbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: calc(var(--sat) + 6px) 8px 8px; background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-bottom: 1px solid var(--line) }
+.vbar b { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; text-align: center }
+.vbar > span { justify-self: end; font-size: 13px; padding-right: 8px }
+.vpages { flex: 1; overflow-y: auto; padding: 16px; display: grid; justify-items: center; align-content: start; gap: 14px; -webkit-overflow-scrolling: touch }
+.vpage { position: relative; width: min(640px, 100%); background: #fff; border-radius: 4px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); overflow: hidden }
+.vpage canvas { width: 100%; height: 100%; display: block }
+.vn { position: absolute; right: 8px; bottom: 8px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.5); border-radius: 8px; padding: 2px 7px }
+.vacts { padding: 10px 14px calc(var(--sab) + 10px); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-top: 1px solid var(--line) }
+.vacts .acts { margin-top: 0 }
+
+@media (hover: hover) {
+  button.item:hover { background: var(--card2) }
+  .pick:hover { border-color: var(--acc) }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .tabs, .sheet, .toast, .actbar, .navbar.rolou, .tools { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--card2) }
+}
+
+/* ===== modo claro — "Índigo claro" ===== */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f6fb; --card: #ffffff; --card2: #eef1f8; --card3: #e0e5f2;
+  --line: rgba(20, 30, 80, 0.09);
+  --text: #121729; --mut: #4b5169; --dim: #62677b;
+  --acc: #4565f0; --acc-hi: #3653dc; --acc-lo: #c6d0ff;
+  --ok: #0a7a52; --bad: #c0304a; --warn: #8c5b12;
+  --glass: rgba(255, 255, 255, 0.76); --glass-strong: rgba(255, 255, 255, 0.94);
+  --glass-brd: rgba(20, 30, 80, 0.08); --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+[data-theme='light'] body::before {
+  background:
+    radial-gradient(70% 45% at 10% -5%, rgba(91, 124, 255, 0.16), transparent 70%),
+    radial-gradient(55% 38% at 108% 10%, rgba(47, 198, 220, 0.12), transparent 70%);
+}
+[data-theme='light'] .item, [data-theme='light'] .list { box-shadow: 0 1px 2px rgba(20, 30, 80, 0.04) }
+[data-theme='light'] .tabs { box-shadow: var(--glass-hi), 0 10px 34px rgba(25, 35, 110, 0.14) }
+[data-theme='light'] .tabs .tab-pill { background: rgba(69, 101, 240, 0.1); box-shadow: none }
+[data-theme='light'] .tabs.arrastando .tab-pill { background: rgba(69, 101, 240, 0.16) }
+[data-theme='light'] .seg .seg-pill { background: #ffffff; box-shadow: 0 1px 4px rgba(20, 30, 80, 0.12) }
+[data-theme='light'] .veil { background: rgba(14, 20, 48, 0.32) }
+[data-theme='light'] .sheet { background: linear-gradient(180deg, #ffffff, #f6f7fc); box-shadow: 0 -18px 50px rgba(25, 35, 110, 0.16) }
+[data-theme='light'] .sheet::after { background: #f6f7fc }
+[data-theme='light'] .grab { background: rgba(20, 30, 80, 0.18) }
+[data-theme='light'] .pill-btn:not(.forte) { box-shadow: var(--glass-hi), 0 2px 10px rgba(20, 30, 80, 0.08) }
+[data-theme='light'] .okb { color: #fff }
+[data-theme='light'] .ov { background: rgba(14, 20, 48, 0.3) }
+[data-theme='light'] .dlg { box-shadow: 0 24px 60px rgba(25, 35, 110, 0.25) }
+[data-theme='light'] .fs-sw.on { background: #34c77b }
+[data-theme='light'] .seg-label .dot { box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.12) }
+
+/* iPad e computador: coluna confortável, um pouco mais de respiro */
+@media (min-width: 768px) {
+  .screen { padding-top: calc(var(--sat) + 32px) }
+  .tabs { max-width: 380px }
+}

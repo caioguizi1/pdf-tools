@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { abrir, escolher, evidencia } from './util';
 
 /* Padrões de app de iPhone (os mesmos do Fluxo): sem zoom, sem seleção acidental, alvos e posições certas. */
@@ -51,7 +51,7 @@ test.describe('Padrão de app', () => {
     const x0 = (await lente.boundingBox())!.x;
     await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down();
     await page.mouse.move(s.x + s.width / 2 - 40, s.y + s.height / 2, { steps: 10 });
-    await expect(page.locator('#tabbar')).toHaveClass(/arrastando/);
+    await expect(page.locator('#tabbar .tabs')).toHaveClass(/arrastando/);
     expect((await lente.boundingBox())!.x).toBeGreaterThan(x0 + 60); // a bolha acompanha o dedo
     await evidencia(page, info, 'arrastando pela barra');
     await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2, { steps: 4 });
@@ -64,7 +64,7 @@ test.describe('Padrão de app', () => {
 
   test('opções segmentadas: a pílula desliza ao tocar e dá pra arrastar', async ({ page }) => {
     await abrir(page, 'settings');
-    const seg = page.locator('[data-set="pdf.tema"]'), pil = seg.locator('.pilula');
+    const seg = page.locator('[data-set="pdf.tema"]'), pil = seg.locator('.seg-pill');
     const claro = (await seg.locator('[data-v=claro]').boundingBox())!, escuro = (await seg.locator('[data-v=escuro]').boundingBox())!, auto = (await seg.locator('[data-v=auto]').boundingBox())!;
     expect(Math.abs((await pil.boundingBox())!.x - escuro.x)).toBeLessThan(3);
     await seg.locator('[data-v=claro]').click(); await page.waitForTimeout(500);
@@ -89,10 +89,10 @@ test('iOS: depois do teclado, a tela que ficou menor é recalculada (sem faixa p
 });
 
 /** Os últimos 12 px da tela (abaixo da barra) têm de ser a cor de fundo pura, em toda a largura. */
-async function esperaBordaLisa(page) {
+async function esperaBordaLisa(page: Page) {
   await page.evaluate(() => { document.getElementById('tabbar')!.style.visibility = 'hidden'; }); // só o fundo
   const png = (await page.screenshot({ clip: { x: 0, y: 832, width: 390, height: 12 } })).toString('base64');
-  const r = await page.evaluate(async b64 => {
+  const r = await page.evaluate(async (b64: string) => {
     const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d')!; x.drawImage(img, 0, 0);
     const d = x.getImageData(0, 0, c.width, c.height).data;

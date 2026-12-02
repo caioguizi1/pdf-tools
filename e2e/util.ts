@@ -1,13 +1,15 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const req = createRequire(__filename);
+const req = createRequire(import.meta.url);
+const __dirname = dirname(fileURLToPath(import.meta.url));
 /** As mesmas bibliotecas do app, aqui no Node, para conferir os arquivos que o app gera. */
-export const PDFLib = req('../vendor/pdf-lib.min.js');
-export const fflate = req('../vendor/fflate.min.js');
-const QpdfModule = req('../vendor/qpdf.js');
+export const PDFLib = req('pdf-lib');
+export const fflate = req('fflate');
+const QpdfModule = req('@neslinesli93/qpdf-wasm');
 
 /** Data fixa para a evidência ser reproduzível (a marca d'água usa a data de hoje). */
 export const HOJE = '2026-11-30';
@@ -66,7 +68,7 @@ export async function qpdf(bytes: Uint8Array, args: string[]) {
   console.log = console.error = (...a: unknown[]) => { saida.push(a.join(' ')); };
   let rc = 0, out: Uint8Array | null = null;
   try {
-    const q = await QpdfModule({ locateFile: () => join(__dirname, '..', 'vendor', 'qpdf.wasm') });
+    const q = await QpdfModule({ locateFile: () => req.resolve('@neslinesli93/qpdf-wasm/dist/qpdf.wasm') });
     q.FS.writeFile('/i.pdf', bytes);
     try { rc = q.callMain(args); } catch (e: any) { rc = e?.status ?? 2; }
     try { out = q.FS.readFile('/o.pdf'); } catch {}

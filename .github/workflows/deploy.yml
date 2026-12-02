@@ -25,10 +25,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Checagem de tipos
+        run: npm run typecheck
       - name: Testes do motor (detecção, Word, marca d'água, versão)
         run: npm test
-      - name: Montar a publicação
-        run: npm run build
+      - name: Build
+        run: npx vite build
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
@@ -47,6 +49,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Build
+        run: npx vite build
       - name: Navegador dos testes
         run: npx playwright install --with-deps chromium webkit
       - name: Testes E2E

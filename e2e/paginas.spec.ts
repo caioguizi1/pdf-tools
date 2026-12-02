@@ -7,8 +7,8 @@ test.describe('Juntar PDFs', () => {
     const erros = await abrir(page, 'merge');
     await escolher(page, 'merge', ['fatura.pdf', 'fatura-senha.pdf', 'paginas.pdf']);
     await senha(page, '12345');
-    await expect(page.locator('#l-merge .row')).toHaveCount(3);
-    await page.locator('#l-merge .row').nth(2).locator('[data-a=up]').click(); // paginas.pdf sobe para o 2º lugar
+    await expect(page.locator('#l-merge .item')).toHaveCount(3);
+    await page.locator('#l-merge .item').nth(2).locator('[data-a=up]').click(); // paginas.pdf sobe para o 2º lugar
     await expect(page.locator('#go-merge')).toHaveText('Juntar 7 páginas');
     await page.fill('#name-merge', 'meus-documentos'); // sem espaço: no download o WebKit troca espaço por _
     await evidencia(page, info, 'lista em ordem');
@@ -29,7 +29,7 @@ test.describe('Juntar PDFs', () => {
     await abrir(page, 'merge');
     await escolher(page, 'merge', ['fatura.pdf', 'paginas.pdf']);
     await expect(page.locator('#go-merge')).toBeEnabled();
-    await page.locator('#l-merge .row').first().locator('[data-a=rm]').click();
+    await page.locator('#l-merge .item').first().locator('[data-a=rm]').click();
     await expect(page.locator('#go-merge')).toBeDisabled();
     await expect(page.locator('#e-merge')).toHaveText('Adicione pelo menos mais um.');
   });

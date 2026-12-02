@@ -1,0 +1,112 @@
+/**
+ * Fotos para PDF, do lado da tela: ponte do motor (scan.ts) com <canvas> e o Web Worker que prepara as páginas.
+ * Cada foto: miniatura de trabalho (1100 px) + onde está o papel → página final preparada em segundo plano
+ * assim que entra ou muda; "Criar PDF" só junta as páginas já prontas.
+ */
+import { DETECT_SIZE, detectRGBA, isFull, outSize, warpRGBA, type Filtro, type Quad } from './scan';
+import type { PedidoScan } from './scan.worker';
+
+type Fonte = HTMLCanvasElement | ImageBitmap | HTMLImageElement;
+const larg = (s: Fonte) => ('naturalWidth' in s ? s.naturalWidth : s.width);
+const alt = (s: Fonte) => ('naturalHeight' in s ? s.naturalHeight : s.height);
+
+/** Onde está o papel numa imagem (canvas ou bitmap). */
+export function detectar(src: Fonte): Quad | null {
+  const k = DETECT_SIZE / Math.max(larg(src), alt(src));
+  const w = Math.max(8, Math.round(larg(src) * k)), h = Math.max(8, Math.round(alt(src) * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  c.width = c.height = 0;
+  return detectRGBA(d, w, h);
+}
+/** Canvas novo com a folha "endireitada" e a aparência escolhida. */
+export function endireitar(src: HTMLCanvasElement, quad: Quad, cap: number, filtro: Filtro) {
+  const W = src.width, H = src.height;
+  const sd = src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data;
+  const [ow, oh] = outSize(quad, W, H, cap);
+  const out = document.createElement('canvas'); out.width = ow; out.height = oh;
+  const octx = out.getContext('2d')!, od = octx.createImageData(ow, oh);
+  warpRGBA(sd, W, H, quad, od.data, ow, oh, filtro);
+  octx.putImageData(od, 0, 0);
+  return out;
+}
+export function desenharGirado(src: Fonte, rot: number, cap: number) {
+  const w0 = larg(src), h0 = alt(src), k = Math.min(1, cap / Math.max(w0, h0));
+  const w = Math.round(w0 * k), h = Math.round(h0 * k), sw = rot % 180 ? h : w, sh = rot % 180 ? w : h;
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.translate(sw / 2, sh / 2); ctx.rotate((rot * Math.PI) / 180); ctx.drawImage(src, -w / 2, -h / 2, w, h);
+  return c;
+}
+async function decodificar(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    const url = URL.createObjectURL(file);
+    try { const img = new Image(); img.src = url; await img.decode(); return img; }
+    finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+}
+
+/* --- segundo plano (Web Worker); sem ele, o mesmo trabalho roda na tela, uma página por vez --- */
+type Resp = { id: number; ok: boolean; erro?: string; imagem?: ImageBitmap; quad?: Quad | null; jpg?: ArrayBuffer; w?: number; h?: number };
+let wk: Worker | null = null, semWorker = false, seq = 0;
+const pend = new Map<number, { ok: (r: Resp) => void; erro: (e: Error) => void }>();
+type SemId<T> = T extends unknown ? Omit<T, 'id'> : never;
+function pedir(msg: SemId<PedidoScan>): Promise<Resp> {
+  if (semWorker || typeof Worker === 'undefined') return Promise.reject(new Error('sem worker'));
+  if (!wk) {
+    try { wk = new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' }); }
+    catch (e) { semWorker = true; return Promise.reject(e); }
+    const falhar = (err: Error) => { semWorker = true; for (const p of pend.values()) p.erro(err); pend.clear(); };
+    wk.onmessage = ({ data }: MessageEvent<Resp & { pronto?: boolean }>) => {
+      if ('pronto' in data) { if (!data.pronto) falhar(new Error('sem OffscreenCanvas')); return; }
+      const p = pend.get(data.id); if (!p) return;
+      pend.delete(data.id);
+      if (data.ok) p.ok(data); else p.erro(new Error(data.erro));
+    };
+    wk.onerror = () => falhar(new Error('worker'));
+  }
+  return new Promise((ok, erro) => { const id = ++seq; pend.set(id, { ok, erro }); wk!.postMessage({ ...msg, id }); });
+}
+
+/** Miniatura de trabalho (até 1100 px) e onde está o papel. */
+export async function prepararFoto(file: File): Promise<{ prev: HTMLCanvasElement; quad: Quad | null }> {
+  try {
+    const r = await pedir({ tipo: 'previa', file });
+    const c = document.createElement('canvas'); c.width = r.imagem!.width; c.height = r.imagem!.height;
+    c.getContext('2d', { willReadFrequently: true })!.drawImage(r.imagem!, 0, 0);
+    r.imagem!.close();
+    return { prev: c, quad: r.quad ?? null };
+  } catch {
+    const bmp = await decodificar(file);
+    const prev = desenharGirado(bmp, 0, 1100);
+    if ('close' in bmp) bmp.close();
+    return { prev, quad: detectar(prev) };
+  }
+}
+
+let filaTela: Promise<unknown> = Promise.resolve();
+/** A página final em JPEG (endireitada, com a aparência). */
+export async function paginaFinal(file: File, rot: number, quad: Quad, filtro: Filtro): Promise<{ jpg: Uint8Array; w: number; h: number }> {
+  const inteira = isFull(quad), qualidade = filtro === 'pb' ? 0.8 : 0.85;
+  try {
+    const r = await pedir({ tipo: 'pagina', file, rot, quad, filtro, inteira, qualidade });
+    return { jpg: new Uint8Array(r.jpg!), w: r.w!, h: r.h! };
+  } catch {
+    const feito = filaTela.then(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+      const bmp = await decodificar(file);
+      const full = desenharGirado(bmp, rot, 3200);
+      if ('close' in bmp) bmp.close();
+      const pg = inteira && filtro === 'original' ? full : endireitar(full, quad, 2400, filtro);
+      const blob = await new Promise<Blob | null>((r) => pg.toBlob(r, 'image/jpeg', qualidade));
+      const res = { jpg: new Uint8Array(await blob!.arrayBuffer()), w: pg.width, h: pg.height };
+      full.width = full.height = 0; pg.width = pg.height = 0;
+      return res;
+    });
+    filaTela = feito.catch(() => {});
+    return feito;
+  }
+}

@@ -1,6 +1,6 @@
-import { createRequire } from 'node:module';
+// @ts-nocheck — testes vindos da v5 (JavaScript); o núcleo testado (nucleo.ts) é tipado.
 import { describe, expect, it } from 'vitest';
-const N = createRequire(import.meta.url)('../nucleo.js');
+import * as N from './nucleo';
 
 describe('formatos', () => {
   it('tamanho de arquivo em KB/MB, com vírgula', () => {

@@ -6,45 +6,48 @@ App pessoal (PWA) para tirar e colocar senha, juntar, organizar, comprimir, marc
 **No ar:** https://caioguizi1.github.io/pdf-tools/ · no iPhone: Safari → Compartilhar → Adicionar à Tela de Início.
 
 ## Stack
-- **HTML + CSS + JavaScript puro**, sem etapa de compilação: os arquivos publicados são os do repositório
-- **pdf.js 3.11** (Mozilla) — ler, desenhar e extrair texto de PDF (`isEvalSupported: false`)
+A mesma base do **Fluxo** (app de finanças): mesmas peças de tela, mesmo jeito de testar e publicar.
+- **React 19 + TypeScript + Vite** — telas em componentes, checagem de tipos no build
+- **motion** — molas e transições (as mesmas do Fluxo) · **zustand** — estado da interface · **lucide** — ícones
+- **vite-plugin-pwa** — instalável, funciona offline e se atualiza sozinho (avisa "Atualizado para vX")
+- **pdf.js 5** (Mozilla) — ler, desenhar e extrair texto de PDF
 - **pdf-lib 1.17** — montar PDFs (juntar, organizar, marca d'água, fotos)
 - **qpdf 11 em WebAssembly** — tirar e colocar senha (AES-256) e comprimir sem perda
 - **fflate** — compactar o `.docx`
-- **Service worker** próprio (`sw.js`) — instalável e funciona offline, atualiza sozinho
-- **Web Worker** (`scan-worker.js`, com OffscreenCanvas) — Fotos para PDF em segundo plano, sem travar a tela
+- **Web Worker** (`scan.worker.ts`, com OffscreenCanvas) — Fotos para PDF em segundo plano, sem travar a tela
 - **Vitest** — testes do motor (detecção do papel, proporção, Word, marca d'água, versão)
-- **Playwright Test** — testes de ponta a ponta no app de verdade (navegador), com prints como evidência
+- **Playwright Test** — testes de ponta a ponta no app de verdade (Chromium e Safari/WebKit), com prints como evidência
 
 ## Estrutura
 ```
-index.html     telas, estilos e ícones (SVG)
-nucleo.js      regras puras, sem tela (tudo com testes): versão e histórico, ferramentas e tela inicial
-               (ordem/destaque/ocultas), o que o + oferece, formatos, PDF → Word
-               (linhas, parágrafos, tabulação, .docx), posição da marca d'água
-scan.js        Fotos para PDF (tudo com testes): detecção do papel, proporção real da folha
-               (perspectiva), endireitar (homografia) e realce Escaneado / P&B
-scan-worker.js Fotos para PDF em segundo plano: miniatura + detecção e página final (mesmo motor do scan.js)
-app.js         telas e fluxo: início (destaque + lista), Editar início, menu + (abrir arquivo primeiro),
-               cada ferramenta; carrega as bibliotecas de vendor/ sob demanda
-sw.js          modo offline (lista do que é guardado no aparelho)
-vendor/        pdf.js, pdf-lib, fflate, qpdf (.js + .wasm) — cópias fixas, sem CDN
-icons/         ícone do app (180, 192, 512, 1024)
-tests/         testes unitários (Vitest)
-e2e/           testes de ponta a ponta (Playwright) · util.ts · fixtures/ (arquivos fictícios)
-scripts/       versao.mjs (muda a versão em tudo) · versoes.mjs (tags/releases) · montar.mjs (dist/)
-               servidor.mjs (local) · resumo-e2e.mjs (evidência) · gerar-fixtures.mjs · gerar-fotos.py
-docs/evidencias/  resumo dos testes E2E de cada versão (GMUD)
+index.html               entrada (tema aplicado antes da 1ª pintura)
+src/main.tsx             liga tema, atualização automática e os motores (carregados depois da 1ª tela)
+src/App.tsx              telas por endereço (#unlock, #settings…), barra de abas com + no meio
+src/store.ts             estado da interface: navegação, janelas, avisos, senha, visualizador
+src/styles.css           o sistema visual do Fluxo com a identidade da Papelada (claro e escuro)
+src/screens/Inicio.tsx   início (destaque + lista), Editar início, Ajustes e a janela do +
+src/ferramentas/         Simples.tsx (tirar/colocar senha, comprimir, Word) · Paginas.tsx (juntar,
+                         organizar, marca d'água) · Fotos.tsx (fotos, grade, recorte com lupa e prévia)
+src/ui/                  peças: Tela (ferramenta, escolher, resultado), Controls, Sheet, Overlays, Ico, Toasts
+src/lib/nucleo.ts        regras puras (com testes): ferramentas e tela inicial, o que o + oferece,
+                         formatos, PDF → Word, posição da marca d'água
+src/lib/scan.ts          Fotos para PDF (com testes): detecção do papel, proporção real, homografia, realce
+src/lib/motores.ts       pdf.js, pdf-lib, qpdf, fflate sob demanda; senha, rasterizar, salvar/compartilhar
+src/lib/fotos.ts         ponte do scan com canvas e o worker · src/lib/prefs.ts preferências deste aparelho
+public/icons/            ícone do app (180, 192, 512, 1024) · icons-fonte/ o desenho de origem
+e2e/                     testes de ponta a ponta (Playwright) · util.ts · fixtures/ (arquivos fictícios)
+scripts/                 versao.mjs · versoes.mjs (tags/releases) · resumo-e2e.mjs (evidência) · gerar-fixtures.mjs · gerar-fotos.py
+docs/evidencias/         resumo dos testes E2E de cada versão (GMUD)
 ```
 
 ## Controle de mudanças
-Todo push na `main` passa pelo GitHub Actions: **testes unitários → montar a publicação → testes E2E →
+Todo push na `main` passa pelo GitHub Actions: **checagem de tipos → testes unitários → build → testes E2E →
 publicação**. Se qualquer etapa falhar, nada é publicado e a versão anterior continua no ar.
 
 - **Cada versão é uma GMUD**: commit `GMUD vX.Y.Z — título` com *o que muda*, *evidência* (testes) e *rollback*.
-- **Versão**: `npm run versao -- X.Y.Z` muda `package.json`, `nucleo.js` (mostrada em Ajustes), `sw.js`
-  (cache offline) e os `?v=` do `index.html` de uma vez. A nota vai na lista abaixo **e** em `VERSOES`
-  (`nucleo.js`), no mesmo commit. `tests/versao.test.mjs` falha se algum lugar ficar diferente.
+- **Versão**: `npm run versao -- X.Y.Z` muda o `package.json`; o app lê de lá no build (Ajustes e o aviso de
+  atualização) e o cache offline muda sozinho. A nota vai na lista abaixo, no mesmo commit;
+  `src/lib/versao.test.ts` falha se a lista não começar pela versão atual.
 - **Tags e releases automáticas**: o workflow *Versões* (`scripts/versoes.mjs`) cria a tag `vX.Y.Z` no commit
   que publicou cada versão e a release no GitHub com a nota da lista abaixo. É idempotente (pula o que já
   existe; `DRY=1` mostra o plano). As v1 a v4 são de antes do `package.json`: o commit é achado pelo título.
@@ -67,23 +70,25 @@ publicação**. Se qualquer etapa falhar, nada é publicado e a versão anterior
 
 ```bash
 npm install
-npm run dev        # app local em http://localhost:4173/pdf-tools/
+npm run dev        # app local (Vite) em http://localhost:5173/pdf-tools/
+npm run typecheck  # tipos do app e dos testes
 npm test           # testes unitários
-npm run e2e        # testes de ponta a ponta (relatório em relatorio-e2e/)
 npm run build      # monta dist/ (o que é publicado)
+npm run e2e        # testes de ponta a ponta no dist/ (relatório em relatorio-e2e/)
 ```
 
 ## Privacidade
 - Os arquivos são lidos com `<input type=file>` e processados na memória do aparelho; nada é enviado e nada
   fica guardado no app (só tema e estilo de ícone, no `localStorage`).
-- Bibliotecas são cópias locais em `vendor/` (sem CDN), então o app não chama nenhum outro endereço.
+- As bibliotecas vão junto no build (sem CDN) e ficam guardadas no aparelho: o app não chama nenhum outro endereço.
 - Ao tirar a senha, o arquivo novo sai sem criptografia: guarde-o com o mesmo cuidado do original.
 
 ## Versões
+- **v6.0.0** — **refeito na mesma base do Fluxo.** O app foi reescrito em React + TypeScript + Vite, com o sistema visual e as peças do Fluxo: fonte Geist, cartões, listas e títulos de seção nas mesmas medidas, ícones Lucide em círculo tingido, barra de vidro com o **+** no meio e a bolha que segue o dedo, janelas que sobem de baixo e fecham arrastando, opções segmentadas que dá pra arrastar e avisos de vidro. O cartão em destaque (Fotos para PDF) é a peça escura com brilho dos dois temas, como o card principal do Fluxo. As ferramentas ganharam barra com **‹ Início** e o título que aparece ao rolar, área de escolher arquivo com destaque, campos com foco azul e o arquivo pronto em cartão verde com **Ver**, **Baixar** e **Salvar ou enviar**. Na janela do **+**, as ferramentas viram uma lista (sem nomes quebrados). Atualiza sozinho e avisa "Atualizado para vX". Tudo o que existia continua, com as mesmas regras e os mesmos testes.
 - **v5.4.2** — **fim do corte embaixo.** A correção da v5.4.1 não bastou: mesmo com o app recém-aberto, o iOS 26 às vezes encurta a área da página e não desenha nada "fixo" abaixo dela, então o brilho de fundo terminava numa linha e sobrava uma faixa preta. Agora o brilho se apaga suavemente até a cor de fundo na parte de baixo da tela; onde quer que o iOS corte, a faixa tem exatamente a mesma cor e o corte some. Teste novo confere, no claro e no escuro, que a borda de baixo é a cor de fundo pura.
 - **v5.4.1** — **faixa preta embaixo, de vez.** A causa era um defeito do iOS em apps instalados na tela de início: depois que o teclado abre e fecha, o iOS deixa a área do app encolhida até o app ser fechado à força (a barra sobe e sobra uma faixa preta). Agora, ao fechar o teclado ou voltar para o app, o Papelada percebe que a tela ficou menor e força o iOS a recalcular o tamanho, sem perder a posição da rolagem. Substitui a tentativa da v5.4.0 (rolagem de 0 px), que não resolvia.
 - **v5.4.0** — **barra centralizada e tela inteira.** O **+** foi para o meio da barra, entre Ferramentas e Ajustes, em círculo azul preenchido (a ação principal no centro, como nos apps de referência); a barra fica sempre centralizada. O fundo com brilho agora vai até a borda de baixo do iPhone — antes, quando o iOS encurtava a área do app (por exemplo depois de fechar o teclado), aparecia uma faixa preta cortando a tela; ao fechar o teclado o app também força o iOS a recalcular a altura. Em iPad e computador a coluna fica um pouco mais larga e com mais respiro no topo.
-- **v5.3.0** — **ícone novo.** Pilha de folhas nas cores do app (ciano, âmbar e índigo) com a folha da frente e o selo **PDF** em degradê, sobre o fundo índigo com o mesmo brilho do app: diz *papelada* e *PDF* ao mesmo tempo e continua legível pequeno na tela de início. Fonte do desenho em `icons/src/icones.html` (proposta A).
+- **v5.3.0** — **ícone novo.** Pilha de folhas nas cores do app (ciano, âmbar e índigo) com a folha da frente e o selo **PDF** em degradê, sobre o fundo índigo com o mesmo brilho do app: diz *papelada* e *PDF* ao mesmo tempo e continua legível pequeno na tela de início. Fonte do desenho em `icons-fonte/icones.html` (proposta A).
 - **v5.2.0** — **proporções, campos e prévias das opções.** *Prévias:* em **Marca d'água**, a 1ª página aparece com a marca e acompanha a tela enquanto você troca texto, posição, intensidade e cor; em **Fotos para PDF**, a página mostra na hora o tamanho (A4 ou igual ao recorte) e a margem escolhidos. *Campos:* nome do arquivo, senha e texto da marca viraram caixas com fundo, ícone de lápis, **.pdf** fixo no fim e contorno azul ao editar. *Início e barra:* **Editar** é um botão de vidro na linha do título (vira **OK**); a barra de baixo virou uma cápsula Ferramentas · Ajustes com o **+** em círculo separado. *Proporções:* linhas, cartões, botões e títulos de grupo com medidas novas e coerentes; textos não quebram mais em Editar início (estrela e olho viraram botões redondos); opções segmentadas com a seleção mais clara que o fundo.
 - **v5.1.0** — **padrão de app e nome novo: Papelada.** *Comportamento de app (os mesmos padrões do Fluxo):* dois toques e pinça não dão mais zoom (`user-scalable=no`, `maximum-scale=1`, `touch-action: manipulation`), tocar num campo não dá zoom (todos os campos com 16 px ou mais), texto da interface não fica selecionável por acidente (campos continuam), a tela não "quica" ao rolar e links não são arrastáveis. *Barra de baixo:* mais perto da borda, **+** mais discreto e a **bolha de vidro que segue o dedo** — arrastando pela barra ela acompanha e, ao soltar, abre a aba (como no Fluxo / iOS 26). As **opções segmentadas** ganharam a mesma pílula que desliza e pode ser arrastada. *Início:* título **Papelada** em fonte arredondada; **Editar** foi para o canto da barra de cima (vira **OK** na edição). *Limpeza:* saem os avisos de "funciona sem internet" e "nada é enviado" do início (a privacidade fica em Ajustes), sai a lista de versões de dentro do app (o histórico fica aqui e nas releases; em Ajustes só aparece "Papelada 5.1.0"), títulos de grupo em caixa normal e textos de ajuda mais curtos; a animação de entrada só roda ao abrir o app.
 - **v5.0.0** — **geral no app: visual Liquid Glass, menu e Fotos para PDF refeito.** *Visual:* cartões, barras e folhas de vidro translúcido com reflexo na borda, sobre um brilho suave de cor (preto no escuro, cinza-pérola no claro); ícones com volume; transição deslizando entre telas, cartões que afundam ao tocar, resultado que surge com mola. Todas as ferramentas no mesmo padrão: arquivo em cima, opções no meio e a ação principal fixa embaixo numa barra de vidro. *Menu:* barra de baixo com **Ferramentas · + · Ajustes**; o **+** abre um arquivo primeiro e mostra só o que dá pra fazer com ele (PDF com senha sugere Tirar senha; fotos vão direto para Fotos para PDF). *Início:* Fotos para PDF em destaque e as outras numa lista; **Editar início** (no botão Editar ou em Ajustes) muda a ordem arrastando pela alça, põe ★ em destaque e esconde ferramentas — salvo no aparelho. *Fotos para PDF:* grade de páginas já recortadas, segurar e arrastar para ordenar, ✕ para remover, aparência escolhida por miniaturas reais (Original, Escaneado, P&B). *Velocidade (3 fotos de 12 MP, medido):* criar o PDF caiu de ~1,9 s para ~0,1 s (as páginas são preparadas em segundo plano assim que entram), o tempo de tela travada caiu de ~1 s para ~0,15 s, e a abertura do app não espera mais os 3,4 MB de motores de PDF.
@@ -96,11 +101,12 @@ npm run build      # monta dist/ (o que é publicado)
 - **v1.0.0** — **primeira versão (PWA).** Tirar senha (qpdf, mantém o texto), Juntar PDFs e PDF para Word (texto editável ou visual idêntico), instalável no iPhone e funcionando sem internet.
 
 ## Decisões de design
+- **Mesma base do Fluxo (02/12/2026).** Duas bases diferentes para dois apps do mesmo dono dobravam o trabalho e deixavam a Papelada com cara de outra coisa. Agora as duas usam React + TypeScript + Vite, as mesmas peças de tela e o mesmo jeito de testar e publicar; o que se aprende num vale para o outro. A identidade da Papelada fica na cor (índigo e ciano do ícone), não na estrutura.
 - **Brilho de fundo some antes da borda de baixo (02/12/2026).** Não dá para impedir o iOS de encurtar a área do app; dá para fazer o corte não aparecer. Elementos de tela cheia que não sejam a cor de fundo pura devem terminar na cor de fundo.
 - **+ no centro da barra (01/12/2026).** Substitui o + separado à direita (estilo iOS 26) da v5.2: a ação principal no meio é o padrão mais reconhecível e deixa a barra simétrica.
 - **Ícone: pilha com selo PDF (01/12/2026).** Escolhido entre 3 propostas (pilha, folha de vidro, monograma P) por juntar o nome e a função e ser o mais legível em 60 px.
 - **Toda opção visual tem prévia (01/12/2026).** Escolher entre opções sem ver o efeito não faz sentido; onde a opção muda a aparência do PDF, a tela mostra o resultado antes de salvar.
-- **Processamento local (30/11/2026).** Motivo do app: não mandar faturas e documentos para sites de PDF desconhecidos. Toda biblioteca roda no aparelho e fica em `vendor/`; não há servidor, conta nem coleta.
+- **Processamento local (30/11/2026).** Motivo do app: não mandar faturas e documentos para sites de PDF desconhecidos. Toda biblioteca roda no aparelho e vai junto no build; não há servidor, conta nem coleta.
 - **Hospedagem no GitHub Pages como app instalável (30/11/2026)**, no mesmo modelo do Fluxo, em vez de uma página do Claude (que pede login e não vira app).
 - **Tirar senha com qpdf, não "imprimir de novo" (30/11/2026).** O qpdf remove a criptografia e mantém texto, links e tamanho; renderizar as páginas como imagem fica só como plano B se o WebAssembly não carregar.
 - **Tela inicial em cartões coloridos, 8 iguais (30/11/2026).** Comparadas: cartões coloridos, neutros (cor só no ícone) e colorido com emoji; escolhido o colorido. Com 7 ferramentas uma ficaria sozinha; em vez de um cartão largo em destaque, entrou uma 8ª ferramenta útil (Marca d'água).
