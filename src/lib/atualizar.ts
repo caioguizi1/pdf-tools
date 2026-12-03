@@ -41,7 +41,8 @@ export async function procurarAtualizacao(registro: ServiceWorkerRegistration | 
       for (const r of (await navigator.serviceWorker?.getRegistrations?.()) ?? []) await r.unregister();
       for (const k of (await caches?.keys?.()) ?? []) await caches.delete(k);
     }
-    location.reload();
+    // ?r= faz o cache do GitHub entregar o index.html novo (sem ele, pode vir o antigo por alguns minutos)
+    location.replace(location.pathname + '?r=' + Date.now() + location.hash);
     return 'atualizando';
   } finally { checando = false; }
 }

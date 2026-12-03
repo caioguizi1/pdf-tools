@@ -31,6 +31,9 @@ jobs:
         run: npm test
       - name: Build
         run: npx vite build
+      - name: Manter os arquivos da versão anterior (sem tela em branco enquanto o cache do GitHub vira)
+        if: github.ref == 'refs/heads/main'
+        run: node scripts/manter-anteriores.mjs https://caioguizi1.github.io/pdf-tools/
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

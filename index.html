@@ -12,6 +12,16 @@
     <link rel="apple-touch-icon" href="/pdf-tools/icons/icon-180.png" />
     <title>Papelada</title>
     <script>
+      // Se um arquivo do app não carregar (cache do GitHub ainda com a página antiga logo depois de publicar),
+      // recarrega uma vez pedindo a página nova (o ?r= faz o cache entregar a versão atual).
+      addEventListener('error', function (e) {
+        var t = e.target;
+        if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+        try { if (sessionStorage.getItem('pdf.recarregou')) return; sessionStorage.setItem('pdf.recarregou', '1'); } catch (x) {}
+        location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+      }, true);
+    </script>
+    <script>
       // tema antes da 1ª pintura (sem piscar claro no modo escuro)
       try { var t = localStorage.getItem('pdf.tema'); var c = t === 'claro' || (t !== 'escuro' && matchMedia('(prefers-color-scheme: light)').matches); document.documentElement.dataset.theme = c ? 'light' : 'dark'; } catch (e) {}
     </script>

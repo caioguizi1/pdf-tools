@@ -10,6 +10,9 @@ import { toast } from './store';
 import './styles.css';
 
 aplicarTema();
+// carregou bem: libera o recarregar automático (index.html) para a próxima vez e tira o ?r= do endereço
+try { sessionStorage.removeItem('pdf.recarregou'); } catch { /* ok */ }
+if (/[?&]r=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
 
 // Atualizações sem botão: o app procura versão nova ao abrir/voltar (igual ao Fluxo).
 let registro: ServiceWorkerRegistration | undefined;
