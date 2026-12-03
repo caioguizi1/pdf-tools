@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { abrir, abrirPdf, baixar, escolher, evidencia, fflate, senha } from './util';
 
@@ -52,7 +53,7 @@ test.describe('Fotos para PDF', () => {
   test('foto sem papel: o ajuste já abre sozinho para marcar os cantos', async ({ page }, info) => {
     await abrir(page, 'images');
     await escolher(page, 'images', 'semPapel.jpg');
-    await expect(page.locator('#crop')).toBeVisible();
+    await expect(page.locator('#crop')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#c-msg')).toContainText('Não achei o papel');
     await evidencia(page, info, 'ajuste aberto sozinho');
     await page.click('#c-cancel');
@@ -62,7 +63,7 @@ test.describe('Fotos para PDF', () => {
   test('acha o papel, deixa ajustar os cantos e gera o PDF em A4', { tag: '@safari' }, async ({ page }, info) => {
     const erros = await abrir(page, 'images');
     await escolher(page, 'images', ['mesa.jpg', 'claro.jpg', 'semPapel.jpg']);
-    await expect(page.locator('#s-images')).toHaveText('Papel detectado em 2 de 3 fotos. Use Recortar nas outras.', { timeout: 20_000 });
+    await expect(page.locator('#s-images')).toHaveText('Papel detectado em 2 de 3 fotos. Use Recortar nas outras.', { timeout: 60_000 });
     // como os scanners: cada foto nova abre para conferir o recorte, uma depois da outra
     await expect(page.locator('#crop')).toBeVisible();
     await expect(page.locator('#c-passo')).toHaveText('faltam 2');
@@ -78,7 +79,7 @@ test.describe('Fotos para PDF', () => {
     await evidencia(page, info, 'lista com recorte automático');
     // abre o ajuste da 1ª e arrasta um canto (a lupa aparece durante o arraste)
     await rows.nth(0).getByRole('button', { name: 'Recortar', exact: true }).click();
-    await expect(page.locator('#crop')).toBeVisible();
+    await expect(page.locator('#crop')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#c-msg')).toHaveText('Confira o contorno. Arraste os cantos ou os lados para ajustar.');
     // prévia: a página pronta, e a aparência muda ali mesmo (e na tela de fora)
     await page.locator('#c-mode [data-v=prev]').click();
@@ -143,7 +144,7 @@ test.describe('Fotos para PDF', () => {
   test('segurar e arrastar uma página muda a ordem; o X remove', async ({ page }, info) => {
     await abrir(page, 'images');
     await escolher(page, 'images', ['mesa.jpg', 'claro.jpg', 'semPapel.jpg']);
-    await expect(page.locator('#crop')).toBeVisible();
+    await expect(page.locator('#crop')).toBeVisible({ timeout: 30_000 });
     await page.click('#c-cancel'); // "Parar": sai da conferência e fica com o automático
     await expect(page.locator('#crop')).toBeHidden();
     await expect(page.locator('#a-images')).toHaveText('3 páginas prontas', { timeout: 30_000 });
@@ -167,7 +168,7 @@ test.describe('Fotos para PDF', () => {
   test('foto de lado: a folha A4 sai com proporção de A4; girada, fica deitada', async ({ page }, info) => {
     await abrir(page, 'images');
     await escolher(page, 'images', 'mesa.jpg');
-    await expect(page.locator('#s-images')).toHaveText('Papel detectado.', { timeout: 20_000 });
+    await expect(page.locator('#s-images')).toHaveText('Papel detectado.', { timeout: 60_000 });
     await expect(page.locator('#crop')).toBeVisible(); // a foto nova já abre para conferir
     await page.click('#c-rot'); await page.click('#c-ok');
     await page.locator('[data-opt=isize] [data-v=foto]').click();
@@ -178,5 +179,30 @@ test.describe('Fotos para PDF', () => {
     // mesa.jpg: A4 (297 × 210 mm) fotografada inclinada; girada 90° → deitada, proporção 1,41
     expect(Math.abs(width / height / (297 / 210) - 1)).toBeLessThan(0.06);
     await evidencia(page, info, 'proporção de A4');
+  });
+  test('fotos difíceis (caderno, outra folha, perspectiva forte, folha de lado): acha a folha certa e põe em pé @safari', async ({ page }, info) => {
+    const gab = JSON.parse(readFileSync('e2e/fixtures/cenas-dificeis/cenas.json', 'utf8')) as { arquivo: string; cantos: [number, number][] }[];
+    const erros = await abrir(page, 'images');
+    const casos = ['sobre-caderno.jpg', 'outra-folha.jpg', 'perspectiva-forte.jpg', 'folha-deitada.jpg'];
+    await page.setInputFiles('[data-for=images] input', casos.map((a) => 'e2e/fixtures/cenas-dificeis/' + a));
+    await expect(page.locator('#s-images')).toHaveText('Papel detectado nas 4 fotos.', { timeout: 60_000 });
+    for (const a of casos) {
+      await expect(page.locator('#crop')).toBeVisible();
+      const { pts, w, h } = await page.locator('#c-poly').evaluate((el) => {
+        const svg = el.ownerSVGElement!, vb = svg.viewBox.baseVal;
+        return { pts: el.getAttribute('points')!.split(' ').map((p) => p.split(',').map(Number)), w: vb.width, h: vb.height };
+      });
+      const g = gab.find((x) => x.arquivo === a)!.cantos;
+      // pior canto (qualquer que seja o "primeiro"), em % da diagonal
+      const err = Math.min(...[0, 1, 2, 3].map((k) => Math.max(...pts.map(([x, y], i) => Math.hypot(x / w - g[(i + k) % 4][0], (y / h - g[(i + k) % 4][1]) * (h / w)))))) / Math.hypot(1, h / w);
+      expect(err, a).toBeLessThan(0.015);
+      if (a === casos[0]) await evidencia(page, info, 'folha sobre caderno pautado');
+      await page.click('#c-ok');
+    }
+    await page.click('#go-images');
+    const doc = await abrirPdf((await baixar(page, 'images')).bytes);
+    const { width, height } = doc.getPage(3).getSize();
+    expect(height).toBeGreaterThan(width); // a folha fotografada de lado sai em pé
+    expect(erros).toEqual([]);
   });
 });

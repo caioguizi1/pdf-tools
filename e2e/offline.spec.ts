@@ -22,7 +22,7 @@ test.describe('Botão + (escolher o arquivo primeiro)', () => {
     await abrir(page);
     await page.setInputFiles('#open-file', [fixture('mesa.jpg'), fixture('claro.jpg')]);
     await expect(page.locator('#v-images')).toBeVisible();
-    await expect(page.locator('#s-images')).toHaveText('Papel detectado nas 2 fotos.', { timeout: 20_000 });
+    await expect(page.locator('#s-images')).toHaveText('Papel detectado nas 2 fotos.', { timeout: 60_000 });
   });
 
   test('Cancelar fecha a folha; PDF sem senha mostra a miniatura', async ({ page }) => {

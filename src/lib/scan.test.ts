@@ -66,6 +66,20 @@ describe('geometria', () => {
     expect(Scan.outSize([[0, 0], [1, 0], [1, 1], [0, 1]], 4000, 3000, 2400)).toEqual([2400, 1800]);
     expect(Scan.outSize([[0.25, 0], [0.75, 0], [0.75, 1], [0.25, 1]], 1000, 1000, 5000)).toEqual([500, 1000]);
   });
+  it('folha perto de A4 sai exatamente A4; recibo e cartão ficam como são', () => {
+    expect(Scan.formatoPadrao(0.68)).toBeCloseTo(210 / 297, 6);
+    expect(Scan.formatoPadrao(1 / 0.73)).toBeCloseTo(297 / 210, 6);
+    expect(Scan.formatoPadrao(0.77)).toBeCloseTo(8.5 / 11, 6);
+    expect(Scan.formatoPadrao(0.35)).toBe(0.35);
+    expect(Scan.formatoPadrao(1.58)).toBe(1.58);
+    const [w, h] = Scan.outSize([[0.2, 0.1], [0.8, 0.1], [0.8, 0.95], [0.2, 0.95]], 1000, 1000, 3000);
+    expect(w / h).toBeCloseTo(210 / 297, 2);
+  });
+  it('girar a saída troca o canto de partida; a orientação do texto se acha sozinha', () => {
+    const q = [[0, 0], [1, 0], [1, 1], [0, 1]] as Scan.Quad;
+    expect(Scan.girarCantos(q, 90)).toEqual([[0, 1], [0, 0], [1, 0], [1, 1]]);
+    expect(Scan.girarCantos(q, 360)).toEqual(q);
+  });
 });
 
 describe('endireitar e realçar', () => {
