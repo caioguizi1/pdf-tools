@@ -848,17 +848,22 @@ function desgranular(o: Px, w: number, h: number) {
 /**
  * Tira o que sobrou de fora da folha colado na borda da página (fio de mesa, sombra da borda, um canto da pasta
  * ou da folha de trás), como o "remover bordas" dos scanners: a partir da beira, segue por tudo o que não é
- * papel (escuro ou bem colorido) dentro de uma faixa de 3% e pinta de branco. Só o que encosta na beira e é
+ * papel (escuro ou bem colorido) dentro de uma faixa de 4% e pinta de branco. Só o que encosta na beira e é
  * contínuo com ela; texto e conteúdo da folha, que ficam mais para dentro, não são tocados.
  */
 function limparBordas(o: Px, w: number, h: number) {
-  const mx = Math.max(3, Math.round(w * 0.03)), my = Math.max(3, Math.round(h * 0.03));
+  const mx = Math.max(3, Math.round(w * 0.04)), my = Math.max(3, Math.round(h * 0.04));
   const naFaixa = (x: number, y: number) => x < mx || y < my || x >= w - mx || y >= h - my;
-  const naoPapel = (i: number) => { const p = i * 4, r = o[p], g = o[p + 1], b = o[p + 2], mxc = Math.max(r, g, b), mnc = Math.min(r, g, b); return r + g + b < 3 * 200 || mxc - mnc > 40; };
+  // depois do realce o papel é branco puro; perto da beira, cinza claro também é resto de fundo (folha de trás na sombra)
+  const naoPapel = (i: number) => { const p = i * 4, r = o[p], g = o[p + 1], b = o[p + 2], mxc = Math.max(r, g, b), mnc = Math.min(r, g, b); return r + g + b < 3 * 232 || mxc - mnc > 40; };
+  const colorido = (i: number) => { const p = i * 4; return Math.max(o[p], o[p + 1], o[p + 2]) - Math.min(o[p], o[p + 1], o[p + 2]) > 60; };
   const visto = new Uint8Array(w * h), fila: number[] = [];
   const entrar = (x: number, y: number) => { const i = y * w + x; if (!visto[i] && naoPapel(i)) { visto[i] = 1; fila.push(i); } };
   for (let x = 0; x < w; x++) { entrar(x, 0); entrar(x, h - 1); }
   for (let y = 0; y < h; y++) { entrar(0, y); entrar(w - 1, y); }
+  // faixa bem colorida na beira (pasta, capa) mesmo sem encostar nela: um fio de papel branco pode separar
+  const fx = mx, fy = my;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x < fx || y < fy || x >= w - fx || y >= h - fy) && colorido(y * w + x)) entrar(x, y);
   while (fila.length) {
     const i = fila.pop()!, x = i % w, y = (i / w) | 0, p = i * 4;
     o[p] = o[p + 1] = o[p + 2] = 255;
@@ -972,7 +977,9 @@ export function ladosRetos(d: Px, w: number, h: number, q0: Quad): Quad {
     const base = horiz ? [Math.sign(ux) || 1, 0] : [0, Math.sign(uy) || 1];
     const dx = base[0] * Math.cos(melhor.ang) - base[1] * Math.sin(melhor.ang), dy = base[0] * Math.sin(melhor.ang) + base[1] * Math.cos(melhor.ang);
     let mx = -dy, my = dx; if (mx * nx + my * ny < 0) { mx = -mx; my = -my; }
-    retas.push(melhor.nota > 0.35 ? { px: mid[0] + mx * melhor.off, py: mid[1] + my * melhor.off, dx, dy } : { px: a[0], py: a[1], dx: b[0] - a[0], dy: b[1] - a[1] });
+    // sem borda nítida o bastante, o lado fica onde a rede viu — mas alinhado (o texto da foto aplanada está reto,
+    // e é ele que tem de sair reto na página)
+    retas.push(melhor.nota > 0.25 ? { px: mid[0] + mx * melhor.off, py: mid[1] + my * melhor.off, dx, dy } : { px: mid[0], py: mid[1], dx, dy });
   }
   const out: Pt[] = [];
   for (let k = 0; k < 4; k++) {
@@ -983,4 +990,39 @@ export function ladosRetos(d: Px, w: number, h: number, q0: Quad): Quad {
   }
   if (!convexo(out as Quad)) return q0;
   return order(out.map(([x, y]) => [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))] as Pt) as Quad);
+}
+
+/**
+ * Acerta o giro pelo texto: na foto aplanada o texto deve ficar reto; se a página recortada ainda sair um pouco
+ * inclinada (até ±2,5°), gira o contorno em volta do centro até as linhas do texto ficarem horizontais
+ * (projeção das linhas com mais contraste). Sem texto suficiente, não mexe.
+ */
+export function endireitarPeloTexto(d: Px, w: number, h: number, q: Quad): Quad {
+  const [ow, oh] = outSize(q, w, h, 700), o = new Uint8ClampedArray(ow * oh * 4);
+  warpRGBA(d, w, h, q, o, ow, oh, 'original');
+  const g = new Float32Array(ow * oh);
+  for (let i = 0, p = 0; i < g.length; i++, p += 4) g[i] = 0.299 * o[p] + 0.587 * o[p + 1] + 0.114 * o[p + 2];
+  const fundo = [...g].sort((a, b) => a - b)[Math.floor(g.length * 0.7)];
+  const pts: number[] = [];
+  const mxg = Math.round(ow * 0.05), myg = Math.round(oh * 0.05);
+  for (let y = myg; y < oh - myg; y++) for (let x = mxg; x < ow - mxg; x++) if (g[y * ow + x] < fundo * 0.6) pts.push(x - ow / 2, y);
+  if (pts.length < ow * oh * 0.004) return q;
+  const nota = (ang: number) => {
+    const t = Math.tan((ang * Math.PI) / 180), hist = new Float32Array(oh + 200);
+    for (let i = 0; i < pts.length; i += 2) { const y = Math.round(pts[i + 1] - pts[i] * t) + 100; if (y >= 0 && y < hist.length) hist[y]++; }
+    let s2 = 0; for (const v of hist) s2 += v * v; return s2;
+  };
+  let melhor = 0, nm = nota(0);
+  const n0 = nm;
+  // texto de lado (linhas na vertical): o giro de 90° é resolvido depois; aqui não mexe
+  { const lin = new Float32Array(oh), col = new Float32Array(ow);
+    for (let i = 0; i < pts.length; i += 2) { const x = Math.round(pts[i] + ow / 2), y = Math.round(pts[i + 1]); if (x >= 0 && x < ow) col[x]++; if (y >= 0 && y < oh) lin[y]++; }
+    const cv = (v: Float32Array) => { const a = Math.floor(v.length * 0.1), b = Math.ceil(v.length * 0.9); let m = 0; for (let i = a; i < b; i++) m += v[i]; m /= b - a; let d = 0; for (let i = a; i < b; i++) d += (v[i] - m) ** 2; return m > 0 ? Math.sqrt(d / (b - a)) / m : 0; };
+    if (cv(col) >= cv(lin)) return q; }
+  for (let a = -2.5; a <= 2.5001; a += 0.1) { const v = nota(a); if (v > nm) { nm = v; melhor = a; } }
+  if (Math.abs(melhor) < 0.2 || nm < n0 * 1.05) return q;
+  // a página está inclinada `melhor` graus (linha desce para a direita se > 0): gira o contorno junto (na foto)
+  const P = q.map(([x, y]) => [x * w, y * h] as Pt), cx = P.reduce((a, p) => a + p[0], 0) / 4, cy = P.reduce((a, p) => a + p[1], 0) / 4;
+  const r = (melhor * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return order(P.map(([x, y]) => [Math.min(1, Math.max(0, (cx + (x - cx) * c - (y - cy) * s) / w)), Math.min(1, Math.max(0, (cy + (x - cx) * s + (y - cy) * c) / h))] as Pt));
 }

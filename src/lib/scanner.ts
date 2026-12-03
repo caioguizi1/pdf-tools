@@ -6,7 +6,7 @@
  * 4) o texto diz se a folha está de lado.
  * Sem a UVDoc (aparelho sem WebAssembly SIMD, modelo indisponível), faz o caminho de antes na foto original.
  */
-import { DETECT_SIZE, acabarCantos, detectRGBA, detectarDetalhe, ladosRetos, orientarTexto, outSize, recolher, warpRGBA, type Quad } from './scan';
+import { DETECT_SIZE, acabarCantos, detectRGBA, detectarDetalhe, endireitarPeloTexto, ladosRetos, orientarTexto, outSize, recolher, warpRGBA, type Quad } from './scan';
 import { cantosML, confirmarML, type Rodar } from './ml';
 import { UV_A, UV_L, aplanar, entradaUV, proporcaoDaFolha, type Grade } from './uvdoc';
 
@@ -69,7 +69,7 @@ async function acharNaFoto(m: Motores, F: Uint8ClampedArray, W: number, H: numbe
   let quad: Quad | null = null, fonte = 'bordas';
   if (plano) {
     const det = detectarDetalhe(peq.d, peq.w, peq.h, ml?.q, false, true), guia = det?.q ?? ml?.q ?? null;
-    if (guia) { quad = recolher(ladosRetos(F, W, H, guia), W, H); fonte = det?.fonte ?? 'ml'; }
+    if (guia) { quad = endireitarPeloTexto(F, W, H, recolher(ladosRetos(F, W, H, guia), W, H)); fonte = det?.fonte ?? 'ml'; }
   } else if (ml) {
     let det = detectarDetalhe(peq.d, peq.w, peq.h, ml.q);
     if (det?.divergiu && det.bordas) det = detectarDetalhe(peq.d, peq.w, peq.h, ml.q, await confirmarML(m.rodarML!, F, W, H, det.bordas));
