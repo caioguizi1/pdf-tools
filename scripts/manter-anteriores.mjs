@@ -11,8 +11,15 @@ import { dirname, join } from 'node:path';
 
 const base = process.argv[2] ?? 'https://caioguizi1.github.io/pdf-tools/';
 try {
-  const sw = await (await fetch(base + 'sw.js?t=' + Date.now())).text();
-  const urls = [...new Set([...sw.matchAll(/url:"([^"]+)"/g)].map((m) => m[1]).filter((u) => u.startsWith('assets/')))];
+  const ler = async (u) => {
+    const r = await fetch(base + u + '?t=' + Date.now());
+    console.log(`${u}: HTTP ${r.status}`);
+    return r.ok ? r.text() : '';
+  };
+  // Lista do service worker + o que o index.html publicado carrega (caso o sw.js não traga a lista).
+  const textos = (await ler('sw.js')) + (await ler('index.html'));
+  const achados = [...textos.matchAll(/["'(\/]((?:pdf-tools\/)?assets\/[^"')\s?#]+)/g)].map((m) => m[1].replace(/^pdf-tools\//, ''));
+  const urls = [...new Set(achados)];
   let n = 0;
   for (const u of urls) {
     const alvo = join('dist', u);
