@@ -82,7 +82,7 @@ describe('endireitar e realçar', () => {
     const px = (x, y) => o[(y * W + x) * 4 + 1];
     expect(px(300, 5)).toBeGreaterThan(232);   // lado escuro da folha (y%9 >= 2: papel)
     expect(px(10, 5)).toBeGreaterThan(232);
-    expect(px(5, 0)).toBeLessThan(110);        // linha de texto
+    expect(px(5, 18)).toBeLessThan(110);       // linha de texto (longe da borda: a faixa da borda é limpa)
   });
   it('P&B: tons de cinza (R = G = B)', () => {
     const { d, W, H } = cena({ quad: [[0, 0], [1, 0], [1, 1], [0, 1]] });

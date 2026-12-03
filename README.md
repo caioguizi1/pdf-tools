@@ -31,12 +31,15 @@ src/ferramentas/         Simples.tsx (tirar/colocar senha, comprimir, Word) · P
 src/ui/                  peças: Tela (ferramenta, escolher, resultado), Controls, Sheet, Overlays, Ico, Toasts
 src/lib/nucleo.ts        regras puras (com testes): ferramentas e tela inicial, o que o + oferece,
                          formatos, PDF → Word, posição da marca d'água
-src/lib/scan.ts          Fotos para PDF (com testes): detecção do papel, proporção real, homografia, realce
+src/lib/scan.ts          Fotos para PDF (com testes): detecção do papel (região + retas, nota pela borda),
+                         proporção real, homografia, realce de scanner (fundo por canal, nitidez, P&B)
 src/lib/motores.ts       pdf.js, pdf-lib, qpdf, fflate sob demanda; senha, rasterizar, salvar/compartilhar
 src/lib/fotos.ts         ponte do scan com canvas e o worker · src/lib/prefs.ts preferências deste aparelho
 public/icons/            ícone do app (180, 192, 512, 1024) · icons-fonte/ o desenho de origem
-e2e/                     testes de ponta a ponta (Playwright) · util.ts · fixtures/ (arquivos fictícios)
+e2e/                     testes de ponta a ponta (Playwright) · util.ts · fixtures/ (arquivos fictícios;
+                         fixtures/cenas: 11 fotos difíceis com os cantos certos, para medir a detecção)
 scripts/                 versao.mjs · versoes.mjs (tags/releases) · resumo-e2e.mjs (evidência) · gerar-fixtures.mjs · gerar-fotos.py
+                         gerar-cenas.py (banco de fotos difíceis + exemplo do app) · medir-deteccao.ts (acerto da detecção)
 docs/evidencias/         resumo dos testes E2E de cada versão (GMUD)
 ```
 
@@ -84,6 +87,7 @@ npm run e2e        # testes de ponta a ponta no dist/ (relatório em relatorio-e
 - Ao tirar a senha, o arquivo novo sai sem criptografia: guarde-o com o mesmo cuidado do original.
 
 ## Versões
+- **v6.1.0** — **Fotos para PDF refeito, no jeito dos scanners de celular** (Adobe Scan, Microsoft Lens, Notas do iPhone). *Antes da foto:* um exemplo de verdade mostra a foto torta numa mesa virando página escaneada, e as aparências e a página já aparecem com ele. *Câmera:* botão **Tirar foto** abre a câmera direto; **Escolher do álbum** continua. *Detecção nova:* junta a região clara com as retas fortes da foto e escolhe o contorno cujos 4 lados têm a borda mais nítida e contínua, ajustando cada canto até encaixar — acerta mesa branca, toalha xadrez, piso com rejunte, sombra forte, recibo estreito e folha com foto (banco de 11 fotos difíceis com gabarito, todos os cantos a menos de 1% do lugar certo). *Conferir recorte:* cada foto nova abre para conferir ("faltam 2", **Próxima**); dá pra arrastar os cantos **e os lados**, com lupa e prévia. *Escaneado de impressora:* tira a sombra e a cor da luz (luz amarela vira papel branco), deixa o texto preto e nítido, mantém carimbos e fotos coloridos e limpa o fio escuro da borda; aparências **Original, Escaneado, Cinza e P&B**.
 - **v6.0.3** — **telas chegam prontas.** Ao abrir uma tela (Ajustes, por exemplo, logo depois de abrir o app), as peças que têm movimento — a pílula das opções, as chaves e os campos — às vezes "andavam" para o lugar no primeiro instante, parecendo que a lista estava carregando. Agora toda tela aparece já no estado final; o movimento fica só para quando você toca em algo. Teste novo confere isso também no Safari.
 - **v6.0.2** — **abre pronto.** Ao abrir o app, a lista de ferramentas não aparece mais item por item: tudo já vem no lugar, como num app nativo. A janela do **+** também mostra as opções de uma vez, e a fonte não troca de letra na abertura (ela vem do cache do app).
 - **v6.0.1** — **o início não "recarrega" mais.** A cascata de entrada da lista de ferramentas tocava toda vez que o início voltava a aparecer, parecendo que a tela carregava de novo. Agora ela só acontece na abertura do app; trocar entre Ferramentas e Ajustes é instantâneo (como nas abas do iOS), e o deslizar fica só para entrar e sair de uma ferramenta.
@@ -104,6 +108,7 @@ npm run e2e        # testes de ponta a ponta no dist/ (relatório em relatorio-e
 - **v1.0.0** — **primeira versão (PWA).** Tirar senha (qpdf, mantém o texto), Juntar PDFs e PDF para Word (texto editável ou visual idêntico), instalável no iPhone e funcionando sem internet.
 
 ## Decisões de design
+- **Scanner de verdade no Fotos para PDF (03/12/2026).** Referências: Adobe Scan, Microsoft Lens e o scanner do Notas. Exemplo antes da foto, câmera direta, conferir o recorte de cada foto nova e resultado "de impressora". A detecção é medida num banco de fotos difíceis com gabarito (`src/lib/deteccao.test.ts`): mudança no motor só entra se continuar acertando todas. Sem OpenCV (~10 MB): o motor é próprio, pequeno e testado.
 - **Sem cascata de entrada (03/12/2026).** Listas que aparecem item por item passam a impressão de que o app está carregando. A tela abre pronta; animação só para o que responde a um toque (abrir tela, janela, bolha da barra).
 - **Mesma base do Fluxo (02/12/2026).** Duas bases diferentes para dois apps do mesmo dono dobravam o trabalho e deixavam a Papelada com cara de outra coisa. Agora as duas usam React + TypeScript + Vite, as mesmas peças de tela e o mesmo jeito de testar e publicar; o que se aprende num vale para o outro. A identidade da Papelada fica na cor (índigo e ciano do ícone), não na estrutura.
 - **Brilho de fundo some antes da borda de baixo (02/12/2026).** Não dá para impedir o iOS de encurtar a área do app; dá para fazer o corte não aparecer. Elementos de tela cheia que não sejam a cor de fundo pura devem terminar na cor de fundo.

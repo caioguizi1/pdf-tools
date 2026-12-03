@@ -5,7 +5,7 @@
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, Crop, Download, Expand, Eye, EyeOff, File, FilePlus2, Files,
   FileText, GripVertical, ImagePlus, LayoutGrid, LoaderCircle, Lock, LockOpen, Moon, PenLine, Plus, RotateCw, ScanLine, Settings, Share,
-  ShieldCheck, Shrink, Smile, SquareCheck, Stamp, Star, Sun, SunMoon, Trash2, Undo2, WandSparkles, X, Shapes, Images, type LucideIcon,
+  ShieldCheck, Shrink, Camera, Smile, SquareCheck, Stamp, Star, Sun, SunMoon, Trash2, Undo2, WandSparkles, X, Shapes, Images, type LucideIcon,
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { icones } from '../lib/prefs';
@@ -17,7 +17,7 @@ export const ICONES = {
   girar: RotateCw, apagar: Trash2, compartilhar: Share, baixar: Download, privado: ShieldCheck, recortar: Crop, auto: WandSparkles,
   inteira: Expand, olho: Eye, olhoFechado: EyeOff, estrela: Star, alca: GripVertical, lapis: PenLine, todas: SquareCheck,
   subir: ArrowUp, descer: ArrowDown, antes: ArrowLeft, depois: ArrowRight, arquivo: File, novoArquivo: FilePlus2, addFoto: ImagePlus,
-  carregando: LoaderCircle, sol: Sun, lua: Moon, temaAuto: SunMoon, emoji: Smile, figuras: Shapes, padrao: Undo2, fotos: Images,
+  carregando: LoaderCircle, sol: Sun, lua: Moon, temaAuto: SunMoon, emoji: Smile, figuras: Shapes, padrao: Undo2, fotos: Images, camera: Camera,
 } satisfies Record<string, LucideIcon>;
 export type NomeIcone = keyof typeof ICONES;
 

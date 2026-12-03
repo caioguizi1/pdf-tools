@@ -5,15 +5,15 @@
  */
 export type Pt = [number, number];
 export type Quad = Pt[];
-export type Filtro = 'original' | 'cor' | 'pb';
+export type Filtro = 'original' | 'cor' | 'cinza' | 'pb';
 type Px = Uint8ClampedArray | Uint8Array;
 
 export const FULL = (): Quad => [[0, 0], [1, 0], [1, 1], [0, 1]];
-export const DETECT_SIZE = 320;
+export const DETECT_SIZE = 400;
 
-/* ---------- detecção ---------- */
-/** d: RGBA de uma imagem pequena (~320 px) → cantos normalizados ou null */
-export function detectRGBA(d: Px, w: number, h: number): Quad | null {
+/* ---------- detecção: candidato pela região clara (cor) ---------- */
+/** Região clara e pouco saturada (o papel) → quadrilátero em pixels da imagem pequena, ou null. */
+function porRegiao(d: Px, w: number, h: number): Quad | null {
   // papel = claro e pouco saturado
   let sc = new Float32Array(w * h);
   for (let i = 0, p = 0; i < sc.length; i++, p += 4) {
@@ -60,7 +60,7 @@ export function detectRGBA(d: Px, w: number, h: number): Quad | null {
     const score = n * (1 - dc);
     if (score > bestScore) { bestScore = score; bestComp = comp; bestArea = n; }
   }
-  if (bestComp < 0 || bestArea < w * h * 0.08) return null;
+  if (bestComp < 0 || bestArea < w * h * 0.03) return null;
 
   // contorno: extremos de cada linha e coluna
   const pts: Pt[] = [];
@@ -85,15 +85,9 @@ export function detectRGBA(d: Px, w: number, h: number): Quad | null {
   let C: Pt | null = null, D: Pt | null = null, dcMax = 0, ddMax = 0;
   for (const p of hull) { const s = cross(pa, pb, p); if (s > dcMax) { dcMax = s; C = p; } if (-s > ddMax) { ddMax = -s; D = p; } }
   if (!C || !D) return null;
-  const quad = order([pa, C, pb, D].map(([x, y]) => [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))] as Pt));
-
-  // validações: tamanho razoável e forma de folha
-  const qa = area(quad);
-  if (qa < 0.12 || qa > 0.985) return null;
-  if (filled / (w * h) < qa * 0.85) return null; // a região não tem forma de folha
-  // entra 1,2% para dentro, para não pegar a borda da mesa
-  const mx = quad.reduce((s, p) => s + p[0], 0) / 4, my = quad.reduce((s, p) => s + p[1], 0) / 4;
-  return quad.map(([x, y]) => [x + (mx - x) * 0.012, y + (my - y) * 0.012] as Pt);
+  const quad = order([pa, C, pb, D]);
+  if (filled / (w * h) < (area(quad) / (w * h)) * 0.85) return null; // a região não tem forma de folha
+  return quad;
 }
 
 function blur(a: Float32Array, w: number, h: number) {
@@ -133,6 +127,281 @@ export function area(q: Quad) {
   return Math.abs(a) / 2;
 }
 export const isFull = (q: Quad) => q.every((p, i) => Math.abs(p[0] - FULL()[i][0]) < 1e-6 && Math.abs(p[1] - FULL()[i][1]) < 1e-6);
+
+/* ---------- detecção: escolha pela borda ---------- */
+/**
+ * Onde está o papel numa imagem pequena (~400 px no lado maior): RGBA → cantos normalizados ou null.
+ * Como os scanners de celular: junta candidatos de dois jeitos — a região clara (cor) e as retas fortes
+ * da foto (transformada de Hough) — e fica com o quadrilátero cujos 4 lados têm a borda mais clara e
+ * mais contínua. Depois ajusta cada canto alguns pixels até a borda encaixar.
+ */
+export function detectRGBA(d: Px, w: number, h: number): Quad | null {
+  const L = luminancia(d, w, h);
+  const G = gradiente(L, w, h);
+  const cands: Quad[] = [];
+  const reg = porRegiao(d, w, h);
+  if (reg) cands.push(reg);
+  cands.push(...porRetas(G, L, w, h));
+  if (!cands.length) return null;
+  const min = w * h * 0.05, max = w * h * 0.995;
+  type Av = { q: Quad; s: number };
+  let av: Av[] = [];
+  // muitas combinações de retas: uma nota rápida (poucos pontos por lado) separa as 80 melhores
+  if (cands.length > 80) {
+    const rapidos: Av[] = [];
+    for (const q of cands) {
+      if (!convexo(q) || alongado(q)) continue;
+      const a = area(q); if (a < min || a > max) continue;
+      rapidos.push({ q, s: pontuar(L, w, h, q, 10) });
+    }
+    rapidos.sort((a, b) => b.s - a.s);
+    cands.length = 0; cands.push(...(reg ? [reg] : []), ...rapidos.slice(0, 80).map((x) => x.q));
+  }
+  for (const q of cands) {
+    if (!convexo(q) || alongado(q)) continue;
+    const a = area(q); if (a < min || a > max) continue;
+    av.push({ q, s: pontuar(L, w, h, q) * (0.85 + 0.15 * uniforme(L, w, h, q)) });
+  }
+  if (!av.length) return null;
+  av.sort((a, b) => b.s - a.s);
+  av = av.slice(0, 6).map(({ q }) => { const r = refinar(L, w, h, q); return { q: r, s: pontuar(L, w, h, r) * (0.85 + 0.15 * uniforme(L, w, h, r)) }; });
+  av.sort((a, b) => b.s - a.s);
+  const best = av[0];
+  if (best.s < 0.18) return null; // nenhuma borda convincente: melhor pedir para marcar à mão
+  if (area(best.q) > w * h * 0.9) return null; // a folha já ocupa a foto: fica a foto inteira
+  // entra ~1,5 px (na escala de detecção) para dentro: a borda da mesa não aparece como risco na página
+  const cx = best.q.reduce((a, p) => a + p[0], 0) / 4, cy = best.q.reduce((a, p) => a + p[1], 0) / 4;
+  const dentro = best.q.map(([x, y]) => { const d = Math.hypot(cx - x, cy - y) || 1, k = Math.min(0.03, 2 / d); return [x + (cx - x) * k, y + (cy - y) * k] as Pt; });
+  return order(dentro.map(([x, y]) => [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))] as Pt));
+}
+
+/** Luminância suavizada (tira ruído e textura fina). */
+function luminancia(d: Px, w: number, h: number) {
+  const L = new Float32Array(w * h);
+  for (let i = 0, p = 0; i < L.length; i++, p += 4) L[i] = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+  return blur(L, w, h);
+}
+interface Grad { mag: Float32Array; gx: Float32Array; gy: Float32Array }
+function gradiente(L: Float32Array, w: number, h: number): Grad {
+  const n = w * h, mag = new Float32Array(n), gx = new Float32Array(n), gy = new Float32Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    const a = L[i - w - 1], b = L[i - w], c = L[i - w + 1], e = L[i - 1], f = L[i + 1], g = L[i + w - 1], k = L[i + w], m = L[i + w + 1];
+    const sx = c + 2 * f + m - a - 2 * e - g, sy = g + 2 * k + m - a - 2 * b - c;
+    gx[i] = sx; gy[i] = sy; mag[i] = Math.hypot(sx, sy);
+  }
+  return { mag, gx, gy };
+}
+
+/** Candidatos pelas retas mais fortes (Hough) combinadas duas a duas em lados "opostos". */
+function porRetas(G: Grad, L: Float32Array, w: number, h: number): Quad[] {
+  const n = w * h, { mag, gx, gy } = G;
+  // pixels de borda: os 8% mais fortes, com supressão simples de não-máximos na direção do gradiente
+  const hist = new Uint32Array(512);
+  for (let i = 0; i < n; i++) hist[Math.min(511, mag[i] | 0)]++;
+  let acc = 0, lim = 511;
+  for (let v = 511; v > 0; v--) { acc += hist[v]; if (acc > n * 0.08) { lim = v; break; } }
+  lim = Math.max(lim, 24);
+  const NT = 180, diag = Math.ceil(Math.hypot(w, h)), NR = 2 * diag + 1, H = new Float32Array(NT * NR);
+  const cs = new Float32Array(NT), sn = new Float32Array(NT);
+  for (let t = 0; t < NT; t++) { cs[t] = Math.cos((t * Math.PI) / NT); sn[t] = Math.sin((t * Math.PI) / NT); }
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+    const i = y * w + x, m = mag[i]; if (m < lim) continue;
+    const ux = gx[i] / m, uy = gy[i] / m;
+    const fx = Math.round(ux), fy = Math.round(uy);
+    if (mag[i + fy * w + fx] > m || mag[i - fy * w - fx] > m) continue; // não é o topo da borda
+    // vota só nos ângulos perto da normal da borda (±6°): rápido e com menos ruído
+    const t0 = Math.round(((Math.atan2(uy, ux) + Math.PI) % Math.PI) / Math.PI * NT);
+    for (let dt = -6; dt <= 6; dt++) {
+      const t = (t0 + dt + NT) % NT, r = Math.round(x * cs[t] + y * sn[t]) + diag;
+      H[t * NR + r] += m;
+    }
+  }
+  // picos com supressão de vizinhos (±5°, ±6 px)
+  type Reta = { t: number; r: number; v: number };
+  const retas: Reta[] = [];
+  const copia = H.slice();
+  for (let k = 0; k < 140; k++) {
+    let bi = -1, bv = 0;
+    for (let i = 0; i < copia.length; i++) if (copia[i] > bv) { bv = copia[i]; bi = i; }
+    if (bi < 0 || bv <= 0) break;
+    const t = Math.floor(bi / NR), r = (bi % NR) - diag;
+    retas.push({ t, r, v: bv });
+    for (let dt = -3; dt <= 3; dt++) for (let dr = -3; dr <= 3; dr++) {
+      let tt = t + dt, rr = r + diag + dr;
+      if (tt < 0) { tt += NT; rr = 2 * diag - rr; } else if (tt >= NT) { tt -= NT; rr = 2 * diag - rr; }
+      if (rr >= 0 && rr < NR) copia[tt * NR + rr] = 0;
+    }
+  }
+  // reta de verdade (borda do papel) tem o mesmo lado mais claro ao longo dela; a grade de piso/xadrez alterna
+  const coerente = (rt: Reta) => {
+    const c = cs[rt.t], sn_ = sn[rt.t], px = -sn_, py = c; // direção da reta
+    const x0 = c * rt.r, y0 = sn_ * rt.r;
+    let pos = 0, neg = 0;
+    for (let u = -Math.hypot(w, h); u < Math.hypot(w, h); u += 2) {
+      const x = x0 + px * u, y = y0 + py * u;
+      if (x < 4 || y < 4 || x > w - 5 || y > h - 5) continue;
+      const a = L[Math.round(y + sn_ * 2.5) * w + Math.round(x + c * 2.5)], b = L[Math.round(y - sn_ * 2.5) * w + Math.round(x - c * 2.5)];
+      const a2 = L[Math.round(y + sn_ * 6) * w + Math.round(x + c * 6)], b2 = L[Math.round(y - sn_ * 6) * w + Math.round(x - c * 6)];
+      if (a === undefined || b === undefined || a2 === undefined || b2 === undefined) continue;
+      const d1 = a - b, d2 = a2 - b2;
+      if (Math.abs(d1) > 7 && Math.abs(d2) > 7 && Math.sign(d1) === Math.sign(d2)) { if (d1 > 0) pos++; else neg++; }
+    }
+    const n = pos + neg;
+    return n >= 10 && Math.max(pos, neg) / n > 0.7;
+  };
+  const boas = retas.filter(coerente).slice(0, 30);
+  retas.length = 0; retas.push(...boas);
+  if (retas.length < 4) return [];
+  const angDif = (a: number, b: number) => { const d = Math.abs(a - b) % NT; return Math.min(d, NT - d); };
+  const inter = (a: Reta, b: Reta): Pt | null => {
+    const det = cs[a.t] * sn[b.t] - sn[a.t] * cs[b.t];
+    if (Math.abs(det) < 1e-3) return null;
+    return [(a.r * sn[b.t] - b.r * sn[a.t]) / det, (cs[a.t] * b.r - cs[b.t] * a.r) / det];
+  };
+  // pares quase paralelos e afastados (lados opostos)
+  const pares: [Reta, Reta][] = [];
+  for (let i = 0; i < retas.length; i++) for (let j = i + 1; j < retas.length; j++) {
+    const a = retas[i], b = retas[j];
+    if (angDif(a.t, b.t) > 30) continue;
+    const sep = Math.abs(a.r - (angDif(a.t, b.t) === Math.abs(a.t - b.t) % NT ? b.r : -b.r));
+    if (sep < Math.min(w, h) * 0.12) continue;
+    pares.push([a, b]);
+  }
+  const out: Quad[] = [], fora = 0.04 * Math.max(w, h);
+  for (let i = 0; i < pares.length; i++) for (let j = i + 1; j < pares.length; j++) {
+    const [a, b] = pares[i], [c, e] = pares[j];
+    if (angDif(a.t, c.t) < 45) continue; // os dois pares têm de se cruzar (lados vizinhos)
+    const p = [inter(a, c), inter(c, b), inter(b, e), inter(e, a)];
+    if (p.some((q) => !q || q[0] < -fora || q[1] < -fora || q[0] > w + fora || q[1] > h + fora)) continue;
+    out.push(order(p as Quad));
+  }
+  return out;
+}
+
+/** Lados opostos muito desproporcionais ou folha mais fina que 1:4 (recibo comprido ainda passa). */
+const alongado = (q: Quad) => {
+  const l = [0, 1, 2, 3].map((k) => Math.hypot(q[(k + 1) % 4][0] - q[k][0], q[(k + 1) % 4][1] - q[k][1]));
+  const a = (l[0] + l[2]) / 2, b = (l[1] + l[3]) / 2;
+  return Math.max(a, b) / Math.min(a, b) > 4.2 || Math.max(l[0], l[2]) / Math.min(l[0], l[2]) > 2.2 || Math.max(l[1], l[3]) / Math.min(l[1], l[3]) > 2.2;
+};
+/**
+ * Quanto o miolo parece papel (0..1): a maior parte dos pontos tem o tom do fundo da folha
+ * (com texto por cima). Uma região de toalha xadrez ou de piso mistura dois tons e perde.
+ */
+function uniforme(L: Float32Array, w: number, h: number, q: Quad) {
+  const vals: number[] = [];
+  for (let i = 1; i <= 9; i++) for (let j = 1; j <= 9; j++) {
+    const u = i / 10, v = j / 10;
+    const x = (q[0][0] * (1 - u) + q[1][0] * u) * (1 - v) + (q[3][0] * (1 - u) + q[2][0] * u) * v;
+    const y = (q[0][1] * (1 - u) + q[1][1] * u) * (1 - v) + (q[3][1] * (1 - u) + q[2][1] * u) * v;
+    const ix = Math.min(w - 1, Math.max(0, Math.round(x))), iy = Math.min(h - 1, Math.max(0, Math.round(y)));
+    vals.push(L[iy * w + ix]);
+  }
+  vals.sort((a, b) => a - b);
+  const ref = vals[Math.floor(vals.length * 0.8)];
+  return vals.filter((v) => Math.abs(v - ref) < 26).length / vals.length;
+}
+
+const convexo = (q: Quad) => {
+  let s = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4], z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(z) < 1e-6) return false;
+    if (s === 0) s = Math.sign(z); else if (Math.sign(z) !== s) return false;
+  }
+  // ângulos internos razoáveis (folha fotografada: nem agulha, nem raso)
+  for (let i = 0; i < 4; i++) {
+    const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4];
+    const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+    const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]));
+    if (Math.abs(cos) > 0.72) return false; // fora de ~44°..136°
+  }
+  return true;
+};
+
+/**
+ * Nota do quadrilátero (0..1): em cada lado, amostra pontos e mede a diferença de luz entre dentro e fora.
+ * O lado conta pela fração de pontos com borda nítida e no mesmo sentido (dentro mais claro, ou mais escuro,
+ * em quase todo o lado — o xadrez da toalha alterna e perde). A nota é a do lado mais fraco: os 4 têm de existir.
+ */
+function pontuar(L: Float32Array, w: number, h: number, q: Quad, pontos = 60) {
+  const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+  const amostra = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x > w - 1 || y > h - 1) return NaN;
+    const ix = x | 0, iy = y | 0, fx = x - ix, fy = y - iy, i = iy * w + ix;
+    const x1 = Math.min(w - 1, ix + 1) - ix, y1 = (Math.min(h - 1, iy + 1) - iy) * w;
+    return L[i] * (1 - fx) * (1 - fy) + L[i + x1] * fx * (1 - fy) + L[i + y1] * (1 - fx) * fy + L[i + x1 + y1] * fx * fy;
+  };
+  let pior = Infinity, soma = 0;
+  for (let k = 0; k < 4; k++) {
+    const a = q[k], b = q[(k + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    if ((cx - mx) * nx + (cy - my) * ny < 0) { nx = -nx; ny = -ny; } // normal apontando para dentro
+    const N = Math.max(Math.min(12, pontos), Math.min(pontos, Math.round(len / 3)));
+    let pos = 0, neg = 0, forte = 0, validos = 0;
+    for (let s = 1; s < N; s++) {
+      const t = 0.06 + (0.88 * s) / N, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+      const dentro = amostra(x + nx * 2.5, y + ny * 2.5), fora = amostra(x - nx * 2.5, y - ny * 2.5);
+      if (Number.isNaN(fora)) { validos++; forte += 0.3; pos += 0.3; continue; } // lado colado na borda da foto: conta pouco
+      if (Number.isNaN(dentro)) continue;
+      validos++;
+      // degrau de verdade (borda do papel): a diferença continua mais longe da linha; um rejunte ou risco fino, não
+      const dif = dentro - fora, d2 = amostra(x + nx * 6, y + ny * 6) - amostra(x - nx * 6, y - ny * 6);
+      if (Math.abs(dif) > 7 && (Number.isNaN(d2) || (Math.sign(d2) === Math.sign(dif) && Math.abs(d2) > 5))) { forte++; if (dif > 0) pos++; else neg++; }
+    }
+    if (!validos) return 0;
+    const cont = forte / validos, coer = Math.max(pos, neg) / Math.max(1, forte);
+    const nota = cont * coer * coer * (pos >= neg ? 1 : 0.5); // papel é mais claro que o fundo (um bloco de texto por dentro da folha é o contrário)
+    pior = Math.min(pior, nota); soma += nota;
+  }
+  const tam = Math.min(1, area(q) / (w * h) / 0.25); // folhas maiores pesam um pouco mais (o assunto da foto)
+  return pior * 0.75 + (soma / 4) * 0.25 - (1 - tam) * 0.06;
+}
+
+/** Ajusta cada canto alguns pixels (descida coordenada) até a borda encaixar melhor. */
+function refinar(L: Float32Array, w: number, h: number, q0: Quad): Quad {
+  let q = q0.map((p) => p.slice() as Pt) as Quad, s = pontuarFino(L, w, h, q);
+  for (const passo of [4, 2, 1, 0.5]) {
+    let melhorou = true, voltas = 0;
+    while (melhorou && voltas++ < 6) {
+      melhorou = false;
+      for (let k = 0; k < 4; k++) for (const [dx, dy] of [[passo, 0], [-passo, 0], [0, passo], [0, -passo]]) {
+        const t = q.map((p) => p.slice() as Pt) as Quad;
+        t[k] = [t[k][0] + dx, t[k][1] + dy];
+        if (!convexo(t)) continue;
+        const v = pontuarFino(L, w, h, t);
+        if (v > s + 1e-6) { s = v; q = t; melhorou = true; }
+      }
+    }
+  }
+  return q;
+}
+/** Nota contínua para o refino: força média da borda bem em cima de cada lado (mais fina que pontuar). */
+function pontuarFino(L: Float32Array, w: number, h: number, q: Quad) {
+  const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+  const at = (x: number, y: number) => {
+    x = Math.min(w - 1.001, Math.max(0, x)); y = Math.min(h - 1.001, Math.max(0, y));
+    const ix = x | 0, iy = y | 0, fx = x - ix, fy = y - iy, i = iy * w + ix;
+    return L[i] * (1 - fx) * (1 - fy) + L[i + 1] * fx * (1 - fy) + L[i + w] * (1 - fx) * fy + L[i + w + 1] * fx * fy;
+  };
+  let tot = 0;
+  for (let k = 0; k < 4; k++) {
+    const a = q[k], b = q[(k + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+    if ((cx - (a[0] + b[0]) / 2) * nx + (cy - (a[1] + b[1]) / 2) * ny < 0) { nx = -nx; ny = -ny; }
+    const N = Math.max(16, Math.round(len / 2));
+    let sm = 0, sinal = 0;
+    for (let s = 1; s < N; s++) {
+      const t = 0.04 + (0.92 * s) / N, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+      const dif = at(x + nx * 1.5, y + ny * 1.5) - at(x - nx * 1.5, y - ny * 1.5);
+      sm += dif; sinal += Math.abs(dif);
+    }
+    tot += Math.abs(sm) / N * 0.7 + (sinal / N) * 0.3;
+  }
+  return tot;
+}
 
 /* ---------- correção de perspectiva ---------- */
 /**
@@ -206,48 +475,162 @@ export function warpRGBA(sd: Px, W: number, H: number, quad: Quad, o: Px, ow: nu
 }
 
 /**
- * Realce tipo scanner:
- * 1) estima a cor do papel em cada região (grade de máximos suavizada) e divide por ela: some a sombra;
- * 2) estica o contraste: fundo vira branco, texto fica escuro.
+ * Realce "saído da impressora" (o que fazem Adobe Scan, Microsoft Lens e o scanner do iPhone):
+ * 1) fundo do papel por canal: em cada região, o tom mais claro (grade de máximos suavizada) — é a cor da luz
+ *    e da sombra naquele ponto; dividir cada canal por ele tira a sombra E a cor da luz (luz amarela vira branco);
+ * 2) nitidez leve no texto (máscara de desfoque);
+ * 3) curva de scanner: o que é papel vira branco puro, a tinta escurece e ganha um pouco de cor.
+ *    Escaneado (cor): mantém carimbos, assinaturas e fotos coloridos. Cinza: o mesmo em tons de cinza.
+ *    P&B: preto e branco de verdade (limiar sobre o papel já sem sombra), com borda suave nas letras.
  */
 export function enhance(o: Px, w: number, h: number, mode: Filtro) {
-  const n = w * h, L = new Float32Array(n);
-  for (let i = 0, p = 0; i < n; i++, p += 4) L[i] = 0.299 * o[p] + 0.587 * o[p + 1] + 0.114 * o[p + 2];
-  const cell = Math.max(8, Math.round(Math.max(w, h) / 64)), gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
-  let g = new Float32Array(gw * gh);
-  for (let y = 0; y < h; y++) { const gy = (y / cell) | 0; for (let x = 0; x < w; x++) { const k = gy * gw + ((x / cell) | 0), v = L[y * w + x]; if (v > g[k]) g[k] = v; } }
-  const pass = (src: Float32Array, f: 'max' | 'avg') => {
-    const d = new Float32Array(src.length);
+  const n = w * h;
+  const cell = Math.max(8, Math.round(Math.max(w, h) / 48)), gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
+  // máximo de cada célula, por canal: onde a célula tem papel, é a cor do papel sob a luz daquele ponto
+  const brutos = [0, 1, 2].map((c) => {
+    const g = new Float32Array(gw * gh);
+    for (let y = 0; y < h; y++) { const gy = (y / cell) | 0; for (let x = 0; x < w; x++) { const k = gy * gw + ((x / cell) | 0), v = o[(y * w + x) * 4 + c]; if (v > g[k]) g[k] = v; } }
+    return g;
+  });
+  // células sem papel (foto, logo, faixa colorida): o máximo cai de repente em relação à vizinhança.
+  // Sombra muda devagar e não é marcada. Vai marcando de fora para dentro até a área inteira da foto.
+  const lum = new Float32Array(gw * gh);
+  for (let k = 0; k < lum.length; k++) lum[k] = 0.299 * brutos[0][k] + 0.587 * brutos[1][k] + 0.114 * brutos[2][k];
+  const fora = new Uint8Array(gw * gh), R = 8, viz: number[] = [];
+  for (let volta = 0; volta < 24; volta++) {
+    let novos = 0;
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-      let acc = 0, c = 0;
-      for (let yy = Math.max(0, y - 1); yy <= Math.min(gh - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(gw - 1, x + 1); xx++) {
-        const v = src[yy * gw + xx];
-        if (f === 'max') { if (v > acc) acc = v; } else { acc += v; c++; }
+      const k = y * gw + x; if (fora[k]) continue;
+      viz.length = 0;
+      for (let yy = Math.max(0, y - R); yy <= Math.min(gh - 1, y + R); yy++) for (let xx = Math.max(0, x - R); xx <= Math.min(gw - 1, x + R); xx++) {
+        const j = yy * gw + xx; if (!fora[j]) viz.push(lum[j]);
       }
-      d[y * gw + x] = f === 'max' ? acc : acc / c;
+      if (viz.length < 6) continue;
+      viz.sort((a, b) => a - b);
+      const ref = viz[Math.floor(viz.length * 0.92)];
+      const mx = Math.max(brutos[0][k], brutos[1][k], brutos[2][k]), mn = Math.min(brutos[0][k], brutos[1][k], brutos[2][k]);
+      if (lum[k] < ref * 0.72 || (mx - mn > 70 && lum[k] < ref * 0.9)) { fora[k] = 1; novos++; }
     }
-    return d;
-  };
-  g = pass(pass(pass(g, 'max'), 'avg'), 'avg');
-  const bgAt = (x: number, y: number) => {
+    if (!novos) break;
+  }
+  // preenche as células sem papel com a média das vizinhas com papel (difusão), depois suaviza
+  const fundo = brutos.map((g0) => {
+    let g = g0.slice(), falta = fora.slice();
+    for (let volta = 0; volta < 200 && falta.some(Boolean); volta++) {
+      const ng = g.slice(), nf = falta.slice();
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+        const k = y * gw + x; if (!falta[k]) continue;
+        let soma = 0, q = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
+          const j = yy * gw + xx; if (!falta[j]) { soma += g[j]; q++; }
+        }
+        if (q) { ng[k] = soma / q; nf[k] = 0; }
+      }
+      g = ng; falta = nf;
+    }
+    const pass = (src: Float32Array, f: 'max' | 'avg') => {
+      const d = new Float32Array(src.length);
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+        let acc = 0, k = 0;
+        for (let yy = Math.max(0, y - 1); yy <= Math.min(gh - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(gw - 1, x + 1); xx++) {
+          const v = src[yy * gw + xx]; if (f === 'max') { if (v > acc) acc = v; } else { acc += v; k++; }
+        }
+        d[y * gw + x] = f === 'max' ? acc : acc / k;
+      }
+      return d;
+    };
+    return pass(pass(pass(g, 'max'), 'avg'), 'avg');
+  });
+  const bgAt = (g: Float32Array, x: number, y: number) => {
     let fx = x / cell - 0.5, fy = y / cell - 0.5;
     if (fx < 0) fx = 0; if (fy < 0) fy = 0; if (fx > gw - 1) fx = gw - 1; if (fy > gh - 1) fy = gh - 1;
     const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(gw - 1, x0 + 1), y1 = Math.min(gh - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
     return (g[y0 * gw + x0] * (1 - ax) + g[y0 * gw + x1] * ax) * (1 - ay) + (g[y1 * gw + x0] * (1 - ax) + g[y1 * gw + x1] * ax) * ay;
   };
-  // normaliza pela iluminação
-  const R = new Float32Array(n), hist = new Uint32Array(256);
-  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) { const r = 255 / Math.max(48, bgAt(x, y)); R[i] = r; hist[Math.min(255, L[i] * r) | 0]++; }
-  let acc = 0, black = 0;
-  for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.015) { black = i; break; } }
-  black = Math.min(black, 150);
-  const white = 238, sc = 255 / (white - black);
+  // 1) papel sem sombra e sem cor da luz (cada canal dividido pelo seu fundo)
+  const N = new Float32Array(n * 3);
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const p = i * 4;
+    for (let c = 0; c < 3; c++) N[i * 3 + c] = Math.min(1.15, o[p + c] / Math.max(40, bgAt(fundo[c], x, y)));
+  }
+  // luminância normalizada (0 = tinta, ~1 = papel) e nitidez (máscara de desfoque 3×3)
+  const Y = new Float32Array(n);
+  for (let i = 0; i < n; i++) Y[i] = 0.299 * N[i * 3] + 0.587 * N[i * 3 + 1] + 0.114 * N[i * 3 + 2];
+  const S = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) { S[i] = Y[i]; continue; }
+    const m = (Y[i - w - 1] + Y[i - w] + Y[i - w + 1] + Y[i - 1] + Y[i] + Y[i + 1] + Y[i + w - 1] + Y[i + w] + Y[i + w + 1]) / 9;
+    S[i] = Y[i] + (Y[i] - m) * 0.8;
+  }
+  // ponto preto: a tinta mais escura (1,5% dos pixels), sem passar de 0,55 (página quase sem texto não vira cinza)
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) hist[Math.max(0, Math.min(255, (S[i] * 255) | 0))]++;
+  let acc = 0, preto = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.015) { preto = v / 255; break; } }
+  preto = Math.min(preto, 0.3); // tinta de verdade; uma foto grande na página não escurece tudo
+  const branco = 0.86; // daqui pra cima é papel: branco puro (some a textura e o ruído do papel)
+  const curva = (v: number) => { let t = (v - preto) / (branco - preto); t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.pow(t, 1.15); };
+  // quanto cada ponto é colorido, suavizado (sem isso o ruído da foto vira manchas)
+  let C = new Float32Array(n);
+  if (mode === 'cor') {
+    for (let i = 0; i < n; i++) { const r = N[i * 3], g = N[i * 3 + 1], b = N[i * 3 + 2]; C[i] = Math.max(r, g, b) - Math.min(r, g, b); }
+    C = blur(blur(C, w, h), w, h);
+  }
   for (let i = 0, p = 0; i < n; i++, p += 4) {
+    const yv = curva(S[i]);
     if (mode === 'pb') {
-      let v = (L[i] * R[i] - black) * sc; v = v < 0 ? 0 : v > 255 ? 255 : v; v = 255 * Math.pow(v / 255, 1.5);
+      // limiar suave: letras pretas com borda lisa, fundo branco
+      const t = (yv - 0.55) / 0.18, v = 255 * (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
       o[p] = o[p + 1] = o[p + 2] = v;
+    } else if (mode === 'cinza') {
+      o[p] = o[p + 1] = o[p + 2] = 255 * yv;
     } else {
-      for (let k = 0; k < 3; k++) { let v = (o[p + k] * R[i] - black) * sc; v = v < 0 ? 0 : v > 255 ? 255 : v; o[p + k] = 255 * Math.pow(v / 255, 1.2); }
+      // cor: a mesma curva em cada canal (papel branco, tinta escura) e um pouco mais de saturação:
+      // carimbo azul, assinatura e fotos continuam coloridos
+      const r = N[i * 3], g = N[i * 3 + 1], b = N[i * 3 + 2], m = (r + g + b) / 3, nit = S[i] - Y[i];
+      const croma = C[i];
+      if (yv > 0.985 && croma < 0.12) { o[p] = o[p + 1] = o[p + 2] = 255; continue; } // papel
+      if (croma < 0.07) { o[p] = o[p + 1] = o[p + 2] = 255 * yv; continue; } // tinta preta/cinza: sem franja colorida
+      // cor de verdade (carimbo, assinatura azul, foto): curva mais leve, para não virar mancha escura
+      const p0 = preto * 0.5, k = Math.min(1, (croma - 0.07) / 0.08);
+      for (let c = 0; c < 3; c++) {
+        const ch = [r, g, b][c], sat = m + (ch - m) * 1.2 + nit;
+        let t = (sat - p0) / (branco - p0); t = t < 0 ? 0 : t > 1 ? 1 : t;
+        o[p + c] = 255 * (yv * (1 - k) + t * k);
+      }
+    }
+  }
+  if (mode !== 'original') limparBordas(o, w, h);
+}
+
+/**
+ * Tira a faixa escura que sobra colada na borda da página (um fio de mesa ou a sombra da borda da folha),
+ * como o "remover bordas" dos scanners: em cada lado, as linhas/colunas mais de fora que são quase todas
+ * escuras viram papel. Só olha até 2% para dentro, então texto e conteúdo de verdade não são tocados.
+ */
+function limparBordas(o: Px, w: number, h: number) {
+  const lim = (n: number) => Math.max(3, Math.round(n * 0.02));
+  const escura = (x0: number, y0: number, dx: number, dy: number, n: number) => {
+    let e = 0;
+    for (let k = 0; k < n; k++) { const p = ((y0 + dy * k) * w + (x0 + dx * k)) * 4; if (o[p] + o[p + 1] + o[p + 2] < 3 * 170) e++; }
+    return e / n > 0.3;
+  };
+  const branca = (x0: number, y0: number, dx: number, dy: number, n: number) => {
+    for (let k = 0; k < n; k++) { const p = ((y0 + dy * k) * w + (x0 + dx * k)) * 4; o[p] = o[p + 1] = o[p + 2] = 255; }
+  };
+  // de fora para dentro: limpa enquanto a linha for escura (e mais uma, a da transição)
+  for (const lado of [0, 1, 2, 3]) {
+    const m = lado < 2 ? lim(h) : lim(w);
+    let ultima = -1;
+    for (let i = 0; i < m; i++) {
+      const [x0, y0, dx, dy, n] = lado === 0 ? [0, i, 1, 0, w] : lado === 1 ? [0, h - 1 - i, 1, 0, w] : lado === 2 ? [i, 0, 0, 1, h] : [w - 1 - i, 0, 0, 1, h];
+      if (escura(x0, y0, dx, dy, n)) ultima = i;
+    }
+    for (let i = 0; i <= Math.min(m - 1, ultima + 1) && ultima >= 0; i++) {
+      const [x0, y0, dx, dy, n] = lado === 0 ? [0, i, 1, 0, w] : lado === 1 ? [0, h - 1 - i, 1, 0, w] : lado === 2 ? [i, 0, 0, 1, h] : [w - 1 - i, 0, 0, 1, h];
+      branca(x0, y0, dx, dy, n);
     }
   }
 }

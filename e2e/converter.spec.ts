@@ -34,6 +34,21 @@ test.describe('PDF para Word', () => {
 });
 
 test.describe('Fotos para PDF', () => {
+  test('antes da 1ª foto: exemplo de verdade (foto torta → página escaneada), câmera e álbum @safari', async ({ page }, info) => {
+    const erros = await abrir(page, 'images');
+    await expect(page.locator('.como .como-ex canvas').first()).toBeVisible();
+    await expect(page.locator('.como .sw-c canvas')).toBeVisible({ timeout: 10_000 }); // o resultado do exemplo
+    await expect(page.locator('[data-for=images-cam] input')).toHaveAttribute('capture', 'environment');
+    // as aparências e a página já mostram o exemplo
+    await expect(page.locator('[data-opt=ifilter] .swt .sw-c canvas')).toHaveCount(4);
+    await expect(page.locator('#i-prev-t')).toContainText('exemplo');
+    await page.locator('[data-opt=ifilter] [data-v=pb]').click();
+    const cinza = await page.locator('.como .sw-c canvas').evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(c.width / 2, c.height / 2, 1, 1).data; return d[0] === d[1] && d[1] === d[2]; });
+    expect(cinza).toBe(true); // o exemplo acompanha a aparência escolhida
+    await evidencia(page, info, 'exemplo antes da foto');
+    expect(erros).toEqual([]);
+  });
+
   test('foto sem papel: o ajuste já abre sozinho para marcar os cantos', async ({ page }, info) => {
     await abrir(page, 'images');
     await escolher(page, 'images', 'semPapel.jpg');
@@ -48,6 +63,14 @@ test.describe('Fotos para PDF', () => {
     const erros = await abrir(page, 'images');
     await escolher(page, 'images', ['mesa.jpg', 'claro.jpg', 'semPapel.jpg']);
     await expect(page.locator('#s-images')).toHaveText('Papel detectado em 2 de 3 fotos. Use Recortar nas outras.', { timeout: 20_000 });
+    // como os scanners: cada foto nova abre para conferir o recorte, uma depois da outra
+    await expect(page.locator('#crop')).toBeVisible();
+    await expect(page.locator('#c-passo')).toHaveText('faltam 2');
+    await evidencia(page, info, 'conferindo o recorte da 1ª foto');
+    await page.click('#c-ok'); await expect(page.locator('#c-passo')).toHaveText('faltam 1');
+    await page.click('#c-ok'); await expect(page.locator('#c-msg')).toContainText('Não achei o papel'); // a 3ª não tem papel
+    await page.click('#c-ok');
+    await expect(page.locator('#crop')).toBeHidden();
     const rows = page.locator('#l-images .pgc');
     await expect(rows.locator('.badge')).toHaveText(['Automático', 'Automático', 'Sem papel']);
     // as páginas são preparadas em segundo plano logo que entram
@@ -56,7 +79,7 @@ test.describe('Fotos para PDF', () => {
     // abre o ajuste da 1ª e arrasta um canto (a lupa aparece durante o arraste)
     await rows.nth(0).getByRole('button', { name: 'Recortar', exact: true }).click();
     await expect(page.locator('#crop')).toBeVisible();
-    await expect(page.locator('#c-msg')).toHaveText('Arraste os cantos para ajustar.');
+    await expect(page.locator('#c-msg')).toHaveText('Confira o contorno. Arraste os cantos ou os lados para ajustar.');
     // prévia: a página pronta, e a aparência muda ali mesmo (e na tela de fora)
     await page.locator('#c-mode [data-v=prev]').click();
     await expect(page.locator('#c-out')).toBeVisible();
@@ -82,6 +105,14 @@ test.describe('Fotos para PDF', () => {
     await page.mouse.up();
     await expect(page.locator('#c-loupe')).toBeHidden();
     expect(box.width).toBeGreaterThan(200);
+    // arrastar um lado move os dois cantos dele juntos
+    const antes = await page.locator('#c-h .ring').evaluateAll((els) => els.map((e) => [+e.getAttribute('cx')!, +e.getAttribute('cy')!]));
+    const lado = (await page.locator('#c-h .lado .bar').nth(2).boundingBox())!; // lado de baixo
+    await page.mouse.move(lado.x + lado.width / 2, lado.y + lado.height / 2); await page.mouse.down();
+    await page.mouse.move(lado.x + lado.width / 2, lado.y + lado.height / 2 + 30, { steps: 6 }); await page.mouse.up();
+    const depois = await page.locator('#c-h .ring').evaluateAll((els) => els.map((e) => [+e.getAttribute('cx')!, +e.getAttribute('cy')!]));
+    expect(depois[2][1] - antes[2][1]).toBeGreaterThan(5); expect(depois[3][1] - antes[3][1]).toBeGreaterThan(5); // os dois de baixo desceram
+    expect(Math.abs(depois[1][1] - antes[1][1])).toBeLessThan(0.01); // os de cima ficaram
     await page.click('#c-ok');
     await expect(rows.nth(0).locator('.badge')).toHaveText('Ajustado');
     // a 3ª (sem papel): "Automático" não acha nada e avisa; Foto inteira continua
@@ -112,6 +143,9 @@ test.describe('Fotos para PDF', () => {
   test('segurar e arrastar uma página muda a ordem; o X remove', async ({ page }, info) => {
     await abrir(page, 'images');
     await escolher(page, 'images', ['mesa.jpg', 'claro.jpg', 'semPapel.jpg']);
+    await expect(page.locator('#crop')).toBeVisible();
+    await page.click('#c-cancel'); // "Parar": sai da conferência e fica com o automático
+    await expect(page.locator('#crop')).toBeHidden();
     await expect(page.locator('#a-images')).toHaveText('3 páginas prontas', { timeout: 30_000 });
     const pg = page.locator('#l-images .pgc');
     const nomes = () => pg.evaluateAll(els => els.map(e => (e.querySelector('.badge') as HTMLElement).textContent));
@@ -134,7 +168,7 @@ test.describe('Fotos para PDF', () => {
     await abrir(page, 'images');
     await escolher(page, 'images', 'mesa.jpg');
     await expect(page.locator('#s-images')).toHaveText('Papel detectado.', { timeout: 20_000 });
-    await page.locator('#l-images .pgc').getByRole('button', { name: 'Recortar', exact: true }).click();
+    await expect(page.locator('#crop')).toBeVisible(); // a foto nova já abre para conferir
     await page.click('#c-rot'); await page.click('#c-ok');
     await page.locator('[data-opt=isize] [data-v=foto]').click();
     await page.locator('[data-opt=ifilter] [data-v=pb]').click();

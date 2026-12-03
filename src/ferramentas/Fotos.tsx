@@ -1,14 +1,17 @@
 /**
- * Fotos para PDF: o papel é achado e endireitado sozinho; dá pra ajustar o recorte (com lupa e prévia),
- * mudar a ordem segurando e arrastando, e escolher a aparência (Original, Escaneado, P&B) vendo o efeito.
- * As páginas finais são preparadas em segundo plano assim que a foto entra ou muda.
+ * Fotos para PDF — no jeito dos scanners de celular (Adobe Scan, Microsoft Lens, Notas do iPhone):
+ * antes de ter foto, um exemplo mostra o que acontece; tira-se a foto direto pela câmera (ou do álbum);
+ * o papel é achado sozinho e cada foto nova abre para conferir o recorte (cantos e lados arrastáveis, lupa,
+ * prévia); o resultado sai como de impressora (Escaneado, Cinza ou P&B). As páginas finais são preparadas
+ * em segundo plano assim que a foto entra ou muda.
  */
 import { AnimatePresence, m } from 'motion/react';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { desenharGirado, detectar, endireitar, paginaFinal, prepararFoto } from '../lib/fotos';
 import { pdfLib } from '../lib/motores';
+import urlExemplo from '../assets/exemplo.jpg';
 import { cleanName, paginas, plural } from '../lib/nucleo';
-import { FULL, isFull, order, rotCW, type Filtro, type Quad } from '../lib/scan';
+import { FULL, isFull, order, rotCW, type Filtro, type Pt, type Quad } from '../lib/scan';
 import { Button, Segmented } from '../ui/Controls';
 import { Ico } from '../ui/Ico';
 import { spring } from '../ui/motion';
@@ -19,9 +22,30 @@ interface Foto {
   k: number; file: File; prev: HTMLCanvasElement | null; rot: number; quad: Quad; auto: boolean; edited: boolean;
   thumb: HTMLCanvasElement | null; job: { chave: string; p: Promise<{ jpg: Uint8Array; w: number; h: number }>; pronto: boolean } | null;
 }
-const DESC_FILTRO: Record<Filtro, string> = { original: 'Mantém as cores da foto como estão.', cor: 'Clareia o fundo do papel e reforça o texto, como num scanner.', pb: 'Tons de cinza com bastante contraste. Ótimo para texto.' };
-const FILTROS: { v: Filtro; label: string; aria?: string }[] = [{ v: 'original', label: 'Original' }, { v: 'cor', label: 'Escaneado' }, { v: 'pb', label: 'P&B', aria: 'Preto e branco' }];
+const DESC_FILTRO: Record<Filtro, string> = {
+  original: 'Só recorta e endireita: as cores ficam como na foto.',
+  cor: 'Como saído da impressora: papel branco, sem sombra, texto escuro e nítido. Carimbos e fotos continuam coloridos.',
+  cinza: 'Como o Escaneado, em tons de cinza. Bom para documentos com fotos.',
+  pb: 'Preto e branco puro, como fax ou cópia. O arquivo fica bem leve.',
+};
+const FILTROS: { v: Filtro; label: string; aria?: string }[] = [{ v: 'original', label: 'Original' }, { v: 'cor', label: 'Escaneado' }, { v: 'cinza', label: 'Cinza' }, { v: 'pb', label: 'P&B', aria: 'Preto e branco' }];
 const A4: [number, number] = [595.28, 841.89];
+type Amostrada = { prev: HTMLCanvasElement | null; quad: Quad; thumb: HTMLCanvasElement | null };
+/** O exemplo (folha fictícia numa mesa): o mesmo motor roda nele, então o que aparece é o que o app faz. */
+let exemploP: Promise<Amostrada | null> | null = null;
+function carregarExemplo() {
+  if (!exemploP) exemploP = (async () => {
+    const img = new Image(); img.src = urlExemplo; await img.decode();
+    const prev = desenharGirado(img, 0, 1100), quad = detectar(prev) ?? FULL();
+    return { prev, quad, thumb: endireitar(prev, quad, 300, 'cor') };
+  })().catch(() => null);
+  return exemploP;
+}
+function useExemplo() {
+  const [ex, setEx] = useState<Amostrada | null>(null);
+  useEffect(() => { let vivo = true; carregarExemplo().then((e) => vivo && setEx(e)); return () => { vivo = false; }; }, []);
+  return ex;
+}
 const rotulo = (it: Foto) => (isFull(it.quad) ? (it.auto || it.edited ? 'Foto inteira' : 'Sem papel') : it.edited ? 'Ajustado' : 'Automático');
 let seqF = 0;
 
@@ -41,7 +65,9 @@ export function Fotos({ ativa }: { ativa: boolean }) {
   const [tam, setTam] = useState<'a4' | 'foto'>('a4');
   const [margem, setMargem] = useState<'0' | '20' | '48'>('0');
   const [nome, setNome] = useState('documento');
-  const [editando, setEditando] = useState<number | null>(null);
+  // fotos para conferir o recorte, em ordem (cada foto nova entra aqui; tocar numa página também)
+  const [fila, setFila] = useState<number[]>([]);
+  const exemplo = useExemplo();
 
   const chave = (it: Foto) => it.rot + '|' + it.quad.map((p) => p[0].toFixed(4) + ',' + p[1].toFixed(4)).join(';') + '|' + filtroRef.current;
   const preparar = useCallback((it: Foto) => {
@@ -75,8 +101,7 @@ export function Fotos({ ativa }: { ativa: boolean }) {
     if (ruins) msg.push(plural(ruins, 'arquivo não pôde ser lido', 'arquivos não puderam ser lidos') + '.');
     f.setStatus(msg.join(' '), ruins ? 'bad' : undefined);
     novos.forEach((it) => { if (it.prev) preparar(it); }); // miniaturas primeiro; as páginas finais vêm depois, em segundo plano
-    const unica = novos.find((x) => x.prev);
-    if (ok === 1 && !achou && unica) setEditando(lista.current.indexOf(unica)); // não achou o papel: já abre para marcar os cantos
+    setFila(novos.filter((x) => x.prev).map((x) => x.k)); // como os scanners: cada foto nova abre para conferir o recorte
   };
   usePedido(f, abrir);
 
@@ -89,6 +114,8 @@ export function Fotos({ ativa }: { ativa: boolean }) {
   const mover = (de: number, para: number) => { const [x] = lista.current.splice(de, 1); lista.current.splice(para, 0, x); f.setRes(null); redesenhar(); };
 
   const itens = lista.current, n = itens.length, primeira = itens.find((x) => x.prev) ?? null;
+  const amostra = primeira ?? exemplo; // antes da 1ª foto, as prévias usam o exemplo
+  const iEd = fila.length ? itens.findIndex((x) => x.k === fila[0]) : -1, editando = iEd >= 0 ? itens[iEd] : null;
   const prontas = itens.filter((it) => it.job?.pronto && it.job.chave === chave(it)).length;
   const info = !n ? '' : prontas < n ? `Preparando ${Math.min(n, prontas + 1)} de ${n}…` : plural(n, 'página pronta', 'páginas prontas');
 
@@ -116,20 +143,22 @@ export function Fotos({ ativa }: { ativa: boolean }) {
 
   return (
     <TelaFerramenta id="images" ativa={ativa} barra={<><span className="ainfo" id="a-images">{info}</span><Button id="go-images" disabled={!n || !itens.every((x) => x.prev) || f.ocupado} onClick={criar}><Ico n="images" />Criar PDF</Button></>}>
-      {!n && <p className="intro dica">Fotografe o documento sobre uma mesa ou fundo escuro. O papel é recortado e endireitado sozinho.</p>}
-      <Grade itens={itens} onAbrir={(i) => setEditando(i)} onRemover={remover} onMover={mover} onFotos={(fs) => f.rodar(() => abrir(fs))} />
-      {n > 0 && <p className="dica" id="h-images">Toque numa página para ajustar o recorte. Segure e arraste para mudar a ordem.</p>}
+      {!n && <ComoFunciona ex={exemplo} filtro={filtro} onFotos={(fs) => f.rodar(() => abrir(fs))} />}
+      {n > 0 && <>
+        <Grade itens={itens} onAbrir={(i) => setFila([itens[i].k])} onRemover={remover} onMover={mover} onFotos={(fs) => f.rodar(() => abrir(fs))} />
+        <p className="dica" id="h-images">Toque numa página para conferir o recorte. Segure e arraste para mudar a ordem.</p>
+      </>}
       <Secao t="Aparência" dica={<span id="ifilter-d">{DESC_FILTRO[filtro]}</span>}>
         <div className="swatches" data-opt="ifilter" role="group" aria-label="Aparência">
           {FILTROS.map((o) => (
             <m.button type="button" whileTap={{ scale: 0.96 }} key={o.v} className="swt" data-v={o.v} aria-pressed={filtro === o.v} aria-label={o.aria} onClick={() => setFiltro(o.v)}>
-              <Amostra foto={primeira} filtro={o.v} />{o.label}
+              <Amostra foto={amostra} filtro={o.v} />{o.label}
             </m.button>
           ))}
         </div>
       </Secao>
       <Secao t="Página">
-        <PreviaPagina foto={primeira} tam={tam} margem={+margem} />
+        <PreviaPagina foto={amostra} tam={tam} margem={+margem} exemplo={!primeira} />
         <div className="opts">
           <div className="lab">Tamanho</div>
           <Segmented label="Tamanho" data={{ opt: 'isize' }} value={tam} onChange={setTam} options={[{ v: 'a4', label: 'A4' }, { v: 'foto', label: 'Igual ao recorte' }]} />
@@ -143,17 +172,57 @@ export function Fotos({ ativa }: { ativa: boolean }) {
       <Progresso f={f} />
       <ResultadoCartao f={f} />
       <AnimatePresence>
-        {editando != null && itens[editando]?.prev && (
-          <Recorte key="crop" foto={itens[editando]} filtro={filtro} onFiltro={setFiltro} onFechar={() => setEditando(null)}
-            onOk={(r) => { const it = itens[editando]; Object.assign(it, r, { edited: true }); miniatura(it); setEditando(null); f.setRes(null); redesenhar(); preparar(it); }} />
+        {editando?.prev && (
+          <Recorte key="crop" foto={editando} filtro={filtro} onFiltro={setFiltro} onFechar={() => setFila([])}
+            passo={{ i: 0, resta: fila.length - 1 }}
+            onOk={(r) => {
+              const it = editando, mexeu = r.rot !== it.rot || r.quad.some((p, j) => Math.abs(p[0] - it.quad[j][0]) + Math.abs(p[1] - it.quad[j][1]) > 1e-4);
+              if (mexeu) { Object.assign(it, r, { edited: true }); miniatura(it); f.setRes(null); preparar(it); }
+              setFila((x) => x.slice(1)); redesenhar();
+            }} />
         )}
       </AnimatePresence>
     </TelaFerramenta>
   );
 }
 
+/**
+ * Antes da 1ª foto: o exemplo de verdade (foto torta numa mesa → página escaneada) e os dois jeitos de começar.
+ * A seta e o contorno mostram o que o app faz sozinho; a página ao lado já sai na aparência escolhida.
+ */
+function ComoFunciona({ ex, filtro, onFotos }: { ex: Amostrada | null; filtro: Filtro; onFotos: (f: File[]) => void }) {
+  const foto = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { // a foto do exemplo com o contorno do papel que o app achou
+    const c = foto.current; if (!c || !ex?.prev) return;
+    const w = ex.prev.width, h = ex.prev.height;
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d')!; ctx.drawImage(ex.prev, 0, 0);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.rect(0, 0, w, h);
+    ex.quad.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h))); ctx.closePath(); ctx.fill('evenodd');
+    ctx.strokeStyle = '#5b7cff'; ctx.lineWidth = Math.max(3, w / 140); ctx.lineJoin = 'round';
+    ctx.beginPath(); ex.quad.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h))); ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = '#fff'; for (const [x, y] of ex.quad) { ctx.beginPath(); ctx.arc(x * w, y * h, w / 60, 0, 7); ctx.fill(); ctx.stroke(); }
+  }, [ex]);
+  const entrar = (e: React.ChangeEvent<HTMLInputElement>) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) onFotos(fs); };
+  return (
+    <div className="como intro">
+      <div className="como-ex" aria-label="Exemplo do que acontece com a foto">
+        <figure><canvas ref={foto} /><figcaption>Sua foto</figcaption></figure>
+        <span className="como-seta"><Ico n="depois" size={20} /></span>
+        <figure><Amostra foto={ex} filtro={filtro} /><figcaption>Vira isto</figcaption></figure>
+      </div>
+      <p className="como-t">O papel é achado e endireitado sozinho, e sai como de impressora. Você confere o recorte de cada foto.</p>
+      <div className="como-b">
+        <label className="btn primary" data-for="images-cam"><Ico n="camera" />Tirar foto<input type="file" accept="image/*" capture="environment" onChange={entrar} /></label>
+        <label className="btn ghost pick-lbl" data-for="images"><Ico n="addFoto" />Escolher do álbum<input type="file" accept="image/*" multiple onChange={entrar} /></label>
+      </div>
+      <p className="dica">Dica: folha numa mesa, de preferência escura, e o celular de cima.</p>
+    </div>
+  );
+}
+
 /** Amostra da aparência com a 1ª foto (ou um quadro vazio antes de ter foto). */
-function Amostra({ foto, filtro }: { foto: Foto | null; filtro: Filtro }) {
+function Amostra({ foto, filtro }: { foto: Amostrada | null; filtro: Filtro }) {
   const [c, setC] = useState<HTMLCanvasElement | null>(null);
   const prev = foto?.prev, quad = foto?.quad;
   useEffect(() => { setC(prev && quad ? endireitar(prev, quad, 220, filtro) : null); }, [prev, quad, filtro]);
@@ -161,7 +230,7 @@ function Amostra({ foto, filtro }: { foto: Foto | null; filtro: Filtro }) {
 }
 
 /** Prévia da página: tamanho e margem escolhidos, com a 1ª foto. */
-function PreviaPagina({ foto, tam, margem }: { foto: Foto | null; tam: 'a4' | 'foto'; margem: number }) {
+function PreviaPagina({ foto, tam, margem, exemplo }: { foto: Amostrada | null; tam: 'a4' | 'foto'; margem: number; exemplo?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const src = foto?.thumb ?? null;
   useEffect(() => {
@@ -181,7 +250,7 @@ function PreviaPagina({ foto, tam, margem }: { foto: Foto | null; tam: 'a4' | 'f
   return (
     <div className="prevbox" id="i-prev">
       <canvas ref={ref} aria-label="Prévia da página" />
-      <small id="i-prev-t">{(tam === 'a4' ? 'A4' : 'Igual ao recorte') + ', ' + (margem === 0 ? 'sem margem' : margem === 20 ? 'margem pequena' : 'margem normal')} · página 1</small>
+      <small id="i-prev-t">{(tam === 'a4' ? 'A4' : 'Igual ao recorte') + ', ' + (margem === 0 ? 'sem margem' : margem === 20 ? 'margem pequena' : 'margem normal')} · {exemplo ? 'exemplo' : 'página 1'}</small>
     </div>
   );
 }
@@ -227,7 +296,7 @@ function Grade({ itens, onAbrir, onRemover, onMover, onFotos }: { itens: Foto[];
   };
   const clique = (fn: () => void) => () => { if (performance.now() < semClique.current) return; fn(); };
   return (
-    <div className={`pages${itens.length ? '' : ' vazio'}`} id="l-images" ref={grade}>
+    <div className="pages" id="l-images" ref={grade}>
       {itens.map((it, i) => (
         <div key={it.k} className="pgc" data-i={i} onPointerDown={(e) => down(e, i)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <button type="button" className="pgimg" data-a="crop" aria-label={`Abrir a página ${i + 1}`} disabled={!it.prev} onClick={clique(() => onAbrir(i))}>
@@ -238,8 +307,12 @@ function Grade({ itens, onAbrir, onRemover, onMover, onFotos }: { itens: Foto[];
           <span className="pgn"><b>{i + 1}</b> · <span className="badge">{it.prev ? rotulo(it) : 'Lendo…'}</span></span>
         </div>
       ))}
+      <label className="pick addt cam" data-for="images-cam">
+        <span className="ab"><span className="pick-ic"><Ico n="camera" size={24} /></span><b>Tirar foto</b></span>
+        <input type="file" accept="image/*" capture="environment" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) onFotos(fs); }} />
+      </label>
       <label className="pick addt" data-for="images">
-        <span className="ab"><span className="pick-ic"><Ico n="addFoto" size={24} /></span><b>{itens.length ? 'Adicionar' : 'Adicionar fotos'}</b><span>Do álbum ou da câmera</span></span>
+        <span className="ab"><span className="pick-ic"><Ico n="addFoto" size={24} /></span><b>Do álbum</b></span>
         <input type="file" accept="image/*" multiple onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) onFotos(fs); }} />
       </label>
     </div>
@@ -247,12 +320,16 @@ function Grade({ itens, onAbrir, onRemover, onMover, onFotos }: { itens: Foto[];
 }
 
 /* ================= editor de recorte ================= */
-function Recorte({ foto, filtro, onFiltro, onFechar, onOk }: {
+function Recorte({ foto, filtro, onFiltro, onFechar, onOk, passo }: {
   foto: Foto; filtro: Filtro; onFiltro: (f: Filtro) => void; onFechar: () => void; onOk: (r: { quad: Quad; prev: HTMLCanvasElement; rot: number }) => void;
+  passo?: { i: number; resta: number };
 }) {
   const [modo, setModo] = useState<'edit' | 'prev'>('edit');
-  const [msg, setMsg] = useState(foto.auto || foto.edited ? 'Arraste os cantos para ajustar.' : 'Não achei o papel sozinho. Arraste os cantos até as bordas da folha.');
-  const ed = useRef({ prev: foto.prev!, rot: foto.rot, quad: foto.quad.map((p) => p.slice() as [number, number]) as Quad, active: -1, off: [0, 0] as [number, number], sc: 1 });
+  const msgInicial = (x: Foto) => (x.auto || x.edited ? 'Confira o contorno. Arraste os cantos ou os lados para ajustar.' : 'Não achei o papel sozinho. Arraste os cantos até as bordas da folha.');
+  const [msg, setMsg] = useState(msgInicial(foto));
+  // active: 0–3 = canto; 4–7 = lado (entre o canto k e o k+1), que move os dois cantos juntos
+  const ed = useRef({ prev: foto.prev!, rot: foto.rot, quad: foto.quad.map((p) => p.slice() as [number, number]) as Quad, active: -1, off: [0, 0] as [number, number], sc: 1,
+    ini: null as Quad | null, p0: [0, 0] as [number, number] });
   const stage = useRef<HTMLDivElement>(null), img = useRef<HTMLCanvasElement>(null), svg = useRef<SVGSVGElement>(null), out = useRef<HTMLCanvasElement>(null), lupa = useRef<HTMLCanvasElement>(null);
   const poly = useRef<SVGPolygonElement>(null), sombra = useRef<SVGPathElement>(null), alcas = useRef<SVGGElement>(null);
 
@@ -268,7 +345,9 @@ function Recorte({ foto, filtro, onFiltro, onFechar, onOk }: {
     poly.current?.setAttribute('points', P.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
     sombra.current?.setAttribute('d', `M0 0H${pw}V${ph}H0Z M` + P.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + 'Z');
     const r1 = 12 / e.sc, r2 = 30 / e.sc, g = alcas.current; if (!g) return;
-    g.innerHTML = P.map((p, i) => `<g class="hd${i === e.active ? ' on' : ''}"><circle class="hit" cx="${p[0]}" cy="${p[1]}" r="${r2}"/><circle class="ring" cx="${p[0]}" cy="${p[1]}" r="${r1}"/></g>`).join('');
+    const lados = P.map((p, i) => { const q = P[(i + 1) % 4], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, ang = (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI;
+      return `<g class="hd lado${i + 4 === e.active ? ' on' : ''}" transform="translate(${mx} ${my}) rotate(${ang})"><rect class="hit" x="${-r2}" y="${-r2 * 0.8}" width="${2 * r2}" height="${1.6 * r2}"/><rect class="bar" x="${-r1 * 1.4}" y="${-r1 * 0.42}" width="${r1 * 2.8}" height="${r1 * 0.84}" rx="${r1 * 0.42}"/></g>`; }).join('');
+    g.innerHTML = lados + P.map((p, i) => `<g class="hd${i === e.active ? ' on' : ''}"><circle class="hit" cx="${p[0]}" cy="${p[1]}" r="${r2}"/><circle class="ring" cx="${p[0]}" cy="${p[1]}" r="${r1}"/></g>`).join('');
   }, []);
   const posicionar = useCallback(() => {
     const e = ed.current, st = stage.current, c = img.current, s = svg.current; if (!st || !c || !s) return;
@@ -288,6 +367,15 @@ function Recorte({ foto, filtro, onFiltro, onFechar, onOk }: {
     c.width = o.width; c.height = o.height; c.getContext('2d')!.drawImage(o, 0, 0); o.width = o.height = 0;
     Object.assign(c.style, { left: (r.width - w) / 2 + 'px', top: (r.height - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
   }, [filtro]);
+  // conferência em sequência: a mesma tela troca de foto (sem fechar e abrir de novo)
+  const vista = useRef(foto.k);
+  useEffect(() => {
+    if (vista.current === foto.k) return;
+    vista.current = foto.k;
+    Object.assign(ed.current, { prev: foto.prev!, rot: foto.rot, quad: foto.quad.map((p) => p.slice() as Pt) as Quad, active: -1, ini: null });
+    setMsg(msgInicial(foto)); setModo('edit');
+    requestAnimationFrame(posicionar);
+  }, [foto, posicionar]);
   useEffect(() => { requestAnimationFrame(posicionar); const rs = () => { posicionar(); if (modo === 'prev') previa(); }; addEventListener('resize', rs); return () => removeEventListener('resize', rs); }, [posicionar, previa, modo]);
   useEffect(() => { if (modo === 'prev') previa(); }, [modo, previa]);
 
@@ -295,7 +383,8 @@ function Recorte({ foto, filtro, onFiltro, onFechar, onOk }: {
   const desenharLupa = () => {
     const e = ed.current, i = e.active, l = lupa.current!;
     if (i < 0) { l.hidden = true; return; }
-    const pw = e.prev.width, ph = e.prev.height, [nx, ny] = e.quad[i], x = nx * pw, y = ny * ph, span = 40 / e.sc, k = 240 / span, ctx = l.getContext('2d')!;
+    const alvo = i < 4 ? e.quad[i] : [(e.quad[i - 4][0] + e.quad[(i - 3) % 4][0]) / 2, (e.quad[i - 4][1] + e.quad[(i - 3) % 4][1]) / 2];
+    const pw = e.prev.width, ph = e.prev.height, [nx, ny] = alvo, x = nx * pw, y = ny * ph, span = 40 / e.sc, k = 240 / span, ctx = l.getContext('2d')!;
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 240, 240);
     ctx.drawImage(e.prev, x - span / 2, y - span / 2, span, span, 0, 0, 240, 240);
     ctx.strokeStyle = '#5b7cff'; ctx.lineWidth = 3; ctx.beginPath();
@@ -310,15 +399,25 @@ function Recorte({ foto, filtro, onFiltro, onFechar, onOk }: {
     const s = ed.current, [nx, ny] = paraImg(e), pw = s.prev.width, ph = s.prev.height;
     let best = -1, bd = Infinity;
     s.quad.forEach(([x, y], i) => { const d = Math.hypot((x - nx) * pw * s.sc, (y - ny) * ph * s.sc); if (d < bd) { bd = d; best = i; } });
-    if (bd > 48) return;
-    e.preventDefault(); s.active = best; s.off = [s.quad[best][0] - nx, s.quad[best][1] - ny];
+    if (bd > 44) { // não é canto: talvez um lado (pega pelo meio)
+      s.quad.forEach(([x, y], i) => { const [x2, y2] = s.quad[(i + 1) % 4], d = Math.hypot(((x + x2) / 2 - nx) * pw * s.sc, ((y + y2) / 2 - ny) * ph * s.sc); if (d < bd) { bd = d; best = i + 4; } });
+      if (bd > 40) return;
+    }
+    e.preventDefault(); s.active = best; s.p0 = [nx, ny]; s.ini = s.quad.map((p) => p.slice() as Pt) as Quad;
+    if (best < 4) s.off = [s.quad[best][0] - nx, s.quad[best][1] - ny];
     stage.current!.setPointerCapture(e.pointerId); desenhar(); desenharLupa();
   };
   const move = (e: React.PointerEvent) => {
     const s = ed.current; if (s.active < 0) return;
     e.preventDefault();
-    const [nx, ny] = paraImg(e);
-    s.quad[s.active] = [Math.min(1, Math.max(0, nx + s.off[0])), Math.min(1, Math.max(0, ny + s.off[1]))];
+    const [nx, ny] = paraImg(e), cl = (v: number) => Math.min(1, Math.max(0, v)), pw = s.prev.width, ph = s.prev.height;
+    if (s.active < 4) s.quad[s.active] = [cl(nx + s.off[0]), cl(ny + s.off[1])];
+    else { // lado: os dois cantos andam juntos, só na direção perpendicular ao lado (como no Adobe Scan)
+      const a = s.active - 4, b = (a + 1) % 4, A = s.ini![a], B = s.ini![b];
+      let ux = -(B[1] - A[1]) * ph, uy = (B[0] - A[0]) * pw; const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
+      const d = (nx - s.p0[0]) * pw * ux + (ny - s.p0[1]) * ph * uy;
+      s.quad[a] = [cl(A[0] + (d * ux) / pw), cl(A[1] + (d * uy) / ph)]; s.quad[b] = [cl(B[0] + (d * ux) / pw), cl(B[1] + (d * uy) / ph)];
+    }
     desenhar(); desenharLupa();
   };
   const up = () => { ed.current.active = -1; desenhar(); if (lupa.current) lupa.current.hidden = true; };
@@ -328,8 +427,9 @@ function Recorte({ foto, filtro, onFiltro, onFechar, onOk }: {
   const prev = modo === 'prev';
   return (
     <m.div className="crop" id="crop" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 40 }} transition={spring}>
-      <div className="cbar"><button type="button" className="sh-btn" id="c-cancel" onClick={onFechar}>Cancelar</button><b>Ajustar recorte</b>
-        <button type="button" id="c-ok" className="sh-btn forte" onClick={() => onOk({ quad: order(ed.current.quad), prev: ed.current.prev, rot: ed.current.rot })}>OK</button></div>
+      <div className="cbar"><button type="button" className="sh-btn" id="c-cancel" onClick={onFechar}>{passo?.resta ? 'Parar' : 'Cancelar'}</button>
+        <span className="ct"><b>Conferir recorte</b>{passo && passo.resta > 0 && <small id="c-passo">faltam {passo.resta}</small>}</span>
+        <button type="button" id="c-ok" className="sh-btn forte" onClick={() => onOk({ quad: order(ed.current.quad), prev: ed.current.prev, rot: ed.current.rot })}>{passo?.resta ? 'Próxima' : 'OK'}</button></div>
       <div className="cmode"><Segmented label="Modo" id="c-mode" value={modo} onChange={setModo} options={[{ v: 'edit', label: 'Ajustar' }, { v: 'prev', label: 'Prévia' }]} /></div>
       <div className="cstage" id="c-stage" ref={stage} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <canvas id="c-out" ref={out} hidden={!prev} />

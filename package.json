@@ -1,7 +1,7 @@
 {
   "name": "papelada",
   "private": true,
-  "version": "6.0.3",
+  "version": "6.1.0",
   "type": "module",
   "description": "Papelada — ferramentas de PDF pessoais (PWA): tudo roda no aparelho, nada é enviado.",
   "scripts": {
@@ -30,6 +30,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "jpeg-js": "^0.4.4",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vite-plugin-pwa": "^2.0.0",

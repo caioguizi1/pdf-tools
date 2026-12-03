@@ -317,7 +317,6 @@ button.item:active { background: var(--card2) }
 
 /* Fotos para PDF */
 .pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px }
-.pages.vazio { grid-template-columns: 1fr }
 .pgc { position: relative; display: grid; gap: 6px; touch-action: manipulation; transition: transform 0.15s }
 .pgc.lift { z-index: 3; transition: none; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.45)) }
 .pgc.alvo .pgimg { outline: 2px solid var(--acc); outline-offset: 2px }
@@ -331,15 +330,28 @@ button.item:active { background: var(--card2) }
 .ld { display: grid; place-items: center }
 .spin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--card3); border-top-color: var(--acc-hi); animation: gira 0.8s linear infinite }
 @keyframes gira { to { transform: rotate(1turn) } }
+.pick.addt.cam .pick-ic { color: #fff; background: var(--acc-grad) }
+/* antes da 1ª foto: o exemplo e os botões */
+.como { margin-top: 16px; padding: 16px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line) }
+.como-ex { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px }
+.como-ex figure { display: grid; gap: 6px; justify-items: center }
+.como-ex canvas, .como-ex .sw-c, .como-ex .sph { width: 100%; aspect-ratio: 0.75; border-radius: 12px; object-fit: cover; display: block; background: var(--card2) }
+.como-ex .sw-c { display: grid; place-items: center; background: transparent }
+.como-ex .sw-c canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; aspect-ratio: auto; border-radius: 3px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35) }
+.como-ex figcaption { font-size: 12.5px; color: var(--mut); font-weight: 550 }
+.como-seta { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--acc-hi); background: color-mix(in srgb, var(--acc) 14%, transparent); margin-bottom: 22px }
+.como-t { font-size: 14px; line-height: 1.4; margin: 14px 2px 0; color: var(--text) }
+.como-b { display: grid; gap: 8px; margin-top: 14px }
+.como-b .btn { position: relative; cursor: pointer }
+.como-b input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none }
+.como .dica { margin-top: 10px }
 .pick.addt { flex-direction: column; justify-content: center; align-items: center; text-align: center; aspect-ratio: 0.72; min-height: 0; padding: 10px; gap: 6px }
-.pages.vazio .pick.addt { aspect-ratio: auto; min-height: 150px }
 .pick.addt .ab { display: grid; justify-items: center; gap: 4px }
 .pick.addt b { font-size: 14.5px; font-weight: 650; color: var(--acc-hi) }
 .pick.addt .ab > span:last-child { font-size: 12px; color: var(--mut) }
-.pages:not(.vazio) .pick.addt .ab > span:last-child { display: none }
-.pages:not(.vazio) .pick.addt .pick-ic { width: 40px; height: 40px }
-.swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
-.swt { display: grid; justify-items: center; gap: 7px; padding: 8px 8px 10px; border-radius: 18px; background: var(--card); border: 1.5px solid var(--line); font-size: 14px; font-weight: 600; color: var(--mut); transition: border-color 0.15s, background 0.15s, color 0.15s }
+.pick.addt .pick-ic { width: 40px; height: 40px }
+.swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+.swt { display: grid; justify-items: center; gap: 7px; padding: 6px 6px 9px; border-radius: 16px; white-space: nowrap; background: var(--card); border: 1.5px solid var(--line); font-size: 14px; font-weight: 600; color: var(--mut); transition: border-color 0.15s, background 0.15s, color 0.15s }
 .swt[aria-pressed='true'] { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, var(--card)); color: var(--text) }
 .swt .sph, .swt .sw-c { width: 100%; aspect-ratio: 0.8; border-radius: 10px; background: var(--card2); display: grid; place-items: center; overflow: hidden }
 .swt .sw-c canvas { max-width: 100%; max-height: 100%; display: block }
@@ -361,6 +373,12 @@ button.item:active { background: var(--card2) }
 .hd .hit { fill: transparent }
 .hd .ring { fill: rgba(91, 124, 255, 0.25); stroke: #fff; stroke-width: 2.5; vector-effect: non-scaling-stroke }
 .hd.on .ring { fill: var(--acc) }
+.hd.lado .bar { fill: #fff; stroke: var(--acc); stroke-width: 2; vector-effect: non-scaling-stroke }
+.hd.lado.on .bar { fill: var(--acc) }
+.crop .seg .seg-pill { background: #3a3f55 !important; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4) !important }
+.crop .seg button { color: #b3b8cc } .crop .seg button.on { color: #fff }
+.cbar .ct { display: grid; justify-items: center; line-height: 1.15 }
+.cbar .ct small { font-size: 12px; color: #b3b8cc }
 .loupe { width: 120px; height: 120px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); pointer-events: none; z-index: 2 }
 .cmsg { text-align: center; font-size: 14px; color: #b3b8cc; padding: 4px 20px 8px; min-height: 30px }
 .cfilter { padding: 4px 16px 8px; --card2: #1a1c28; --card3: #34384c; --mut: #b3b8cc; --text: #fff }

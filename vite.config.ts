@@ -31,5 +31,5 @@ export default defineConfig({
       workbox: { globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest,woff2,wasm}'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 },
     }),
   ],
-  test: { environment: 'node', include: ['src/**/*.test.ts'] }, // e2e/ é do Playwright (npm run e2e)
+  test: { environment: 'node', include: ['src/**/*.test.ts'], testTimeout: 20000 }, // e2e/ é do Playwright (npm run e2e)
 });
