@@ -200,4 +200,13 @@ test.describe('Fotos para PDF', () => {
     for (let i = 0; i < 4; i++) { const { width, height } = doc.getPage(i).getSize(); expect(height, casos[i]).toBeGreaterThan(width); } // em pé, A4
     expect(erros).toEqual([]);
   });
+
+  test('Ajustes › Testar o scanner: as duas redes carregam e rodam neste navegador @safari', async ({ page }, info) => {
+    const erros = await abrir(page, 'settings');
+    await page.click('#testar-scanner');
+    await expect(page.locator('#teste-scanner')).toContainText('Aplanar: rodou', { timeout: 120_000 });
+    await expect(page.locator('#teste-scanner')).toContainText('Cantos: rodou');
+    await evidencia(page, info, 'teste do scanner');
+    expect(erros).toEqual([]);
+  });
 });

@@ -51,23 +51,23 @@ async function decodificar(file: Blob): Promise<ImageBitmap | HTMLImageElement> 
 }
 
 /* --- segundo plano (Web Worker); sem ele, o mesmo trabalho roda na tela, uma página por vez --- */
-type Resp = { id: number; ok: boolean; erro?: string; imagem?: ImageBitmap; quad?: Quad | null; giro?: number; grade?: Grade | null; prop?: number | null; jpg?: ArrayBuffer; w?: number; h?: number };
-let wk: Worker | null = null, semWorker = false, seq = 0;
+type Resp = { id: number; ok: boolean; erro?: string; imagem?: ImageBitmap; quad?: Quad | null; giro?: number; grade?: Grade | null; prop?: number | null; motivo?: string | null; linhas?: string[]; jpg?: ArrayBuffer; w?: number; h?: number };
+let wk: Worker | null = null, semWorker = false, seq = 0, motivoWorker = '';
 const pend = new Map<number, { ok: (r: Resp) => void; erro: (e: Error) => void }>();
 type SemId<T> = T extends unknown ? Omit<T, 'id'> : never;
 function pedir(msg: SemId<PedidoScan>): Promise<Resp> {
   if (semWorker || typeof Worker === 'undefined') return Promise.reject(new Error('sem worker'));
   if (!wk) {
     try { wk = new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' }); }
-    catch (e) { semWorker = true; return Promise.reject(e); }
-    const falhar = (err: Error) => { semWorker = true; for (const p of pend.values()) p.erro(err); pend.clear(); };
+    catch (e) { semWorker = true; motivoWorker = String((e as Error)?.message ?? e); return Promise.reject(e); }
+    const falhar = (err: Error) => { semWorker = true; motivoWorker = err.message; for (const p of pend.values()) p.erro(err); pend.clear(); };
     wk.onmessage = ({ data }: MessageEvent<Resp & { pronto?: boolean }>) => {
       if ('pronto' in data) { if (!data.pronto) falhar(new Error('sem OffscreenCanvas')); return; }
       const p = pend.get(data.id); if (!p) return;
       pend.delete(data.id);
       if (data.ok) p.ok(data); else p.erro(new Error(data.erro));
     };
-    wk.onerror = () => falhar(new Error('worker'));
+    wk.onerror = (ev) => falhar(new Error('o trabalho em segundo plano parou' + (ev?.message ? ': ' + ev.message : ' (memória do aparelho?)')));
   }
   return new Promise((ok, erro) => { const id = ++seq; pend.set(id, { ok, erro }); wk!.postMessage({ ...msg, id }, 'imagem' in msg ? [msg.imagem] : []); });
 }
@@ -76,19 +76,25 @@ function pedir(msg: SemId<PedidoScan>): Promise<Resp> {
  * Foto de trabalho (até 1100 px, já aplanada pela UVDoc quando ela roda), onde está o papel, quanto girar a
  * página para o texto ficar em pé e a grade da UVDoc (para a página final sair da foto em alta).
  */
-export async function prepararFoto(file: File): Promise<{ prev: HTMLCanvasElement; quad: Quad | null; giro: number; grade: Grade | null; prop: number | null }> {
+export async function prepararFoto(file: File): Promise<{ prev: HTMLCanvasElement; quad: Quad | null; giro: number; grade: Grade | null; prop: number | null; motivo: string | null }> {
   try {
     const r = await pedir({ tipo: 'previa', file });
     const c = document.createElement('canvas'); c.width = r.imagem!.width; c.height = r.imagem!.height;
     c.getContext('2d', { willReadFrequently: true })!.drawImage(r.imagem!, 0, 0);
     r.imagem!.close();
-    return { prev: c, quad: r.quad ?? null, giro: r.giro ?? 0, grade: r.grade ?? null, prop: r.prop ?? null };
+    return { prev: c, quad: r.quad ?? null, giro: r.giro ?? 0, grade: r.grade ?? null, prop: r.prop ?? null, motivo: r.motivo ?? null };
   } catch {
     const bmp = await decodificar(file);
     const prev = desenharGirado(bmp, 0, 1100);
     if ('close' in bmp) bmp.close();
-    return { prev, quad: detectar(prev), giro: 0, grade: null, prop: null };
+    return { prev, quad: detectar(prev), giro: 0, grade: null, prop: null, motivo: 'sem segundo plano' + (motivoWorker ? ': ' + motivoWorker : '') };
   }
+}
+
+/** Diagnóstico do scanner (Ajustes): as redes carregam e rodam neste aparelho? */
+export async function testarScanner(): Promise<string[]> {
+  try { return (await pedir({ tipo: 'teste' })).linhas ?? []; }
+  catch (e) { return ['Segundo plano: não abriu (' + (motivoWorker || String((e as Error)?.message ?? e)) + ')']; }
 }
 
 /** Acha o papel de novo numa imagem já aberta (rede neural + bordas, no worker); sem worker, só as bordas. */

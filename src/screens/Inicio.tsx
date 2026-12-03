@@ -134,6 +134,7 @@ export function EditarInicio({ ativa }: { ativa: boolean }) {
 
 /* ================= Ajustes ================= */
 export function Ajustes() {
+  const [teste, setTeste] = useState<string | null>(null);
   const t = tema.use(), ic = icones.use();
   return (
     <>
@@ -158,6 +159,14 @@ export function Ajustes() {
         <div className="item">
           <span className="ico"><Ico n="privado" size={20} /></span>
           <div className="m"><div className="t">Tudo no aparelho</div><div className="s s2">Os arquivos são abertos e gerados no próprio iPhone. Nada é enviado nem fica guardado.</div></div>
+        </div>
+      </div>
+      <h2>Scanner de fotos</h2>
+      <div className="list">
+        <div className="item">
+          <span className="ico"><Ico n="images" size={20} /></span>
+          <div className="m"><div className="t">Testar o scanner</div><div className="s s2" id="teste-scanner">{teste ?? 'Confere se as redes que acham e desentortam a folha rodam neste aparelho.'}</div></div>
+          <Button kind="link" id="testar-scanner" onClick={async () => { setTeste('Testando… (na primeira vez baixa uns 20 MB)'); const { testarScanner } = await import('../lib/fotos'); setTeste((await testarScanner()).join(' · ')); }}>Testar</Button>
         </div>
       </div>
       <div className="footnote" id="ver">Papelada · v{__APP_VERSION__}</div>

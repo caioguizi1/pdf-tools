@@ -20,15 +20,20 @@ function runtime() {
   });
   return ortP;
 }
-const baixar = async (url: string) => new Uint8Array(await (await fetch(url)).arrayBuffer());
+const baixar = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status} ao baixar ${url.split('/').pop()}`); return new Uint8Array(await r.arrayBuffer()); };
+/** Por que cada rede não está rodando (para o diagnóstico em Ajustes e o aviso no Fotos para PDF). */
+export const erros: { ml: string | null; uv: string | null } = { ml: null, uv: null };
+const texto = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 300);
+// menos memória (o iPhone fecha o worker se passar do limite): sem arena e sem plano de memória antecipado
+const opcoes = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', enableCpuMemArena: false, enableMemPattern: false } as const;
 
 let cantos: Promise<Rodar | null> | null = null;
 export function motorML(): Promise<Rodar | null> {
   if (!cantos) cantos = (async () => {
     try {
-      const ort = await runtime(), s = await ort.InferenceSession.create(await baixar(urlCantos), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      const ort = await runtime(), s = await ort.InferenceSession.create(await baixar(urlCantos), opcoes);
       return (e: Float32Array) => s.run({ [s.inputNames[0]]: new ort.Tensor('float32', e, [1, ML_TAM, ML_TAM, 3]) }) as unknown as ReturnType<Rodar>;
-    } catch (e) { console.warn('rede de cantos indisponível:', e); return null; }
+    } catch (e) { erros.ml = texto(e); console.warn('rede de cantos indisponível:', e); cantos = null; return null; }
   })();
   return cantos;
 }
@@ -36,9 +41,9 @@ let uv: Promise<((e: Float32Array) => Promise<Float32Array>) | null> | null = nu
 export function motorUV() {
   if (!uv) uv = (async () => {
     try {
-      const ort = await runtime(), s = await ort.InferenceSession.create(await baixar(urlUV), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      const ort = await runtime(), s = await ort.InferenceSession.create(await baixar(urlUV), opcoes);
       return async (e: Float32Array) => (await s.run({ imagem: new ort.Tensor('float32', e, [1, 3, UV_A, UV_L]) })).grade.data as Float32Array;
-    } catch (e) { console.warn('UVDoc indisponível:', e); return null; }
+    } catch (e) { erros.uv = texto(e); console.warn('UVDoc indisponível:', e); uv = null; return null; }
   })();
   return uv;
 }

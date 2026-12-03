@@ -12,7 +12,7 @@ import { UV_A, UV_L, aplanar, entradaUV, proporcaoDaFolha, type Grade } from './
 
 export interface Motores { rodarML: Rodar | null; rodarUV: ((entrada: Float32Array) => Promise<Float32Array>) | null }
 /** F: a foto de trabalho (aplanada, quando a UVDoc rodou), w×h; quad e giro valem nela. */
-export interface Achado { F: Uint8ClampedArray; w: number; h: number; grade: Grade | null; quad: Quad | null; giro: number; fonte: string; prop?: number | null }
+export interface Achado { F: Uint8ClampedArray; w: number; h: number; grade: Grade | null; quad: Quad | null; giro: number; fonte: string; prop?: number | null; motivo?: string | null }
 
 /** Reduz RGBA W×H para caber em `alvo` px no lado maior (média da caixa, como o navegador). */
 export function reduzir(d: ArrayLike<number>, W: number, H: number, alvo: number) {
@@ -40,7 +40,8 @@ export function orientar(d: ArrayLike<number>, W: number, H: number, q: Quad, pr
 export async function acharFolha(m: Motores, c: Uint8ClampedArray, W: number, H: number, { aplanarFoto = true, retangular = false } = {}): Promise<Achado> {
   // 1) a folha na foto como veio
   const r1 = await acharNaFoto(m, c, W, H, retangular);
-  if (!aplanarFoto || !m.rodarUV) return { F: c, w: W, h: H, grade: null, ...r1 };
+  if (!aplanarFoto) return { F: c, w: W, h: H, grade: null, ...r1 };
+  if (!m.rodarUV) return { F: c, w: W, h: H, grade: null, ...r1, motivo: 'a rede de aplanar não carregou' };
   // 2) a UVDoc olha a região da folha (com folga) e aplana
   try {
     const q = r1.quad;
@@ -56,9 +57,9 @@ export async function acharFolha(m: Motores, c: Uint8ClampedArray, W: number, H:
     const F = aplanar(c, W, H, grade, new Uint8ClampedArray(w * h * 4), w, h);
     // 3) na foto aplanada a folha é um retângulo alinhado
     const r2 = await acharNaFoto(m, F, w, h, true, (q) => proporcaoDaFolha(q, 0, { g, caixa, W, H }));
-    if (!r2.quad) return { F: c, w: W, h: H, grade: null, ...r1 };
+    if (!r2.quad) return { F: c, w: W, h: H, grade: null, ...r1 }; // sem folha (foto sem papel): nada a avisar
     return { F, w, h, grade, ...r2, prop: proporcaoDaFolha(r2.quad, 0, grade) };
-  } catch (e) { console.warn('UVDoc:', e); return { F: c, w: W, h: H, grade: null, ...r1 }; }
+  } catch (e) { console.warn('UVDoc:', e); return { F: c, w: W, h: H, grade: null, ...r1, motivo: 'erro ao aplanar: ' + String((e as Error)?.message ?? e).slice(0, 200) }; }
 }
 
 async function acharNaFoto(m: Motores, F: Uint8ClampedArray, W: number, H: number, plano: boolean, prop?: (q: Quad) => number) {

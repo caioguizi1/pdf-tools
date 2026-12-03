@@ -88,11 +88,12 @@ export function Fotos({ ativa }: { ativa: boolean }) {
     const novos: Foto[] = files.map((file) => ({ k: ++seqF, file, prev: null, rot: 0, quad: FULL(), giro: 0, grade: null, prop: null, auto: false, edited: false, thumb: null, job: null }));
     lista.current.push(...novos); redesenhar();
     f.setStatus(plural(files.length, 'foto', 'fotos') + ': endireitando a folha…');
-    let ruins = 0, achou = 0, ok = 0;
+    let ruins = 0, achou = 0, ok = 0, semAplanar = '';
     for (const it of novos) {
       try {
         const r = await prepararFoto(it.file);
         it.prev = r.prev; it.grade = r.grade; it.prop = r.prop;
+        if (!r.grade && r.motivo) semAplanar = r.motivo;
         if (r.quad) { it.quad = r.quad; it.giro = r.giro; it.auto = true; achou++; }
         miniatura(it); ok++; redesenhar();
       } catch (e) { console.error(e); ruins++; lista.current.splice(lista.current.indexOf(it), 1); redesenhar(); }
@@ -100,6 +101,8 @@ export function Fotos({ ativa }: { ativa: boolean }) {
     const msg: string[] = [];
     if (ok) msg.push(achou === ok ? (ok === 1 ? 'Papel detectado.' : `Papel detectado nas ${ok} fotos.`) : achou ? `Papel detectado em ${achou} de ${ok} fotos. Use Recortar nas outras.` : 'Não encontrei as bordas do papel. Marque os cantos da folha.');
     if (ruins) msg.push(plural(ruins, 'arquivo não pôde ser lido', 'arquivos não puderam ser lidos') + '.');
+    // sem desentortar, o resultado fica pior: diz por quê (e onde testar), em vez de seguir calado
+    if (semAplanar) msg.push(`Não deu para desentortar a folha (${semAplanar}). Veja Ajustes › Testar o scanner.`);
     f.setStatus(msg.join(' '), ruins ? 'bad' : undefined);
     novos.forEach((it) => { if (it.prev) preparar(it); }); // miniaturas primeiro; as páginas finais vêm depois, em segundo plano
     setFila(novos.filter((x) => x.prev).map((x) => x.k)); // como os scanners: cada foto nova abre para conferir o recorte
