@@ -134,7 +134,7 @@ export function EditarInicio({ ativa }: { ativa: boolean }) {
 
 /* ================= Ajustes ================= */
 export function Ajustes() {
-  const [teste, setTeste] = useState<string | null>(null);
+  const [teste, setTeste] = useState<string | null>(null), [testando, setTestando] = useState(false);
   const t = tema.use(), ic = icones.use();
   return (
     <>
@@ -163,11 +163,16 @@ export function Ajustes() {
       </div>
       <h2>Scanner de fotos</h2>
       <div className="list">
-        <div className="item">
+        <button type="button" className="item" id="testar-scanner" disabled={testando} onClick={async () => {
+          setTestando(true); setTeste('Testando… (na primeira vez baixa uns 20 MB)');
+          try { const { testarScanner } = await import('../lib/fotos'); setTeste((await testarScanner()).join('\n')); }
+          catch (e) { setTeste('Erro: ' + String((e as Error)?.message ?? e)); }
+          finally { setTestando(false); }
+        }}>
           <span className="ico"><Ico n="images" size={20} /></span>
-          <div className="m"><div className="t">Testar o scanner</div><div className="s s2" id="teste-scanner">{teste ?? 'Confere se as redes que acham e desentortam a folha rodam neste aparelho.'}</div></div>
-          <Button kind="link" id="testar-scanner" onClick={async () => { setTeste('Testando… (na primeira vez baixa uns 20 MB)'); const { testarScanner } = await import('../lib/fotos'); setTeste((await testarScanner()).join(' · ')); }}>Testar</Button>
-        </div>
+          <div className="m"><div className="t">Testar o scanner</div><div className="s s2" id="teste-scanner" style={{ whiteSpace: 'pre-line' }}>{teste ?? 'Confere se as redes que acham e desentortam a folha rodam neste aparelho.'}</div></div>
+          <span className="dim">{testando ? '' : 'Testar'}</span>
+        </button>
       </div>
       <div className="footnote" id="ver">Papelada · v{__APP_VERSION__}</div>
       <Button kind="link" id="buscar-versao" onClick={async () => {

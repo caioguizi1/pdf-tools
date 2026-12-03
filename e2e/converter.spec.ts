@@ -206,6 +206,8 @@ test.describe('Fotos para PDF', () => {
     await page.click('#testar-scanner');
     await expect(page.locator('#teste-scanner')).toContainText('Aplanar: rodou', { timeout: 120_000 });
     await expect(page.locator('#teste-scanner')).toContainText('Cantos: rodou');
+    // o resultado aparece legível (largura de texto de verdade, não uma coluna espremida)
+    expect((await page.locator('#teste-scanner').boundingBox())!.width).toBeGreaterThan(150);
     await evidencia(page, info, 'teste do scanner');
     expect(erros).toEqual([]);
   });

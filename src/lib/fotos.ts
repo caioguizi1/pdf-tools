@@ -69,7 +69,18 @@ function pedir(msg: SemId<PedidoScan>): Promise<Resp> {
     };
     wk.onerror = (ev) => falhar(new Error('o trabalho em segundo plano parou' + (ev?.message ? ': ' + ev.message : ' (memória do aparelho?)')));
   }
-  return new Promise((ok, erro) => { const id = ++seq; pend.set(id, { ok, erro }); wk!.postMessage({ ...msg, id }, 'imagem' in msg ? [msg.imagem] : []); });
+  // sem resposta (o iPhone pode fechar o segundo plano por memória sem avisar): desiste, fecha e recomeça na próxima
+  const limite = msg.tipo === 'pagina' ? 120_000 : 90_000;
+  return new Promise((ok, erro) => {
+    const id = ++seq, t = setTimeout(() => {
+      if (!pend.has(id)) return;
+      motivoWorker = `sem resposta em ${limite / 1000} s (o aparelho pode ter fechado o trabalho em segundo plano por falta de memória)`;
+      for (const p of pend.values()) p.erro(new Error(motivoWorker)); pend.clear();
+      wk?.terminate(); wk = null;
+    }, limite);
+    pend.set(id, { ok: (r) => { clearTimeout(t); ok(r); }, erro: (e) => { clearTimeout(t); erro(e); } });
+    wk!.postMessage({ ...msg, id }, 'imagem' in msg ? [msg.imagem] : []);
+  });
 }
 
 /**
