@@ -28,6 +28,37 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Socorro: se o app não aparecer em 6 s (ou quebrar), mostra o motivo na tela e um botão que
+      // limpa o que o app guardou no aparelho e abre de novo — nunca fica só a tela vazia.
+      (function () {
+        var erros = (window.__erros = []);
+        addEventListener('error', function (e) { erros.push(e.message ? e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno : 'falha ao carregar ' + ((e.target && (e.target.src || e.target.href)) || '?')); }, true);
+        addEventListener('unhandledrejection', function (e) { erros.push('promessa: ' + ((e.reason && (e.reason.message || e.reason)) || '?')); });
+        window.__socorro = function (motivo) {
+          if (document.getElementById('socorro')) return;
+          var d = document.createElement('div'); d.id = 'socorro';
+          d.style.cssText = 'position:fixed;inset:0;z-index:999;background:#07080d;color:#f1f3fa;font:16px/1.4 -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 40px) 24px 24px;overflow:auto';
+          var lista = erros.concat(motivo ? [motivo] : []).slice(-6).map(function (x) { return '<li>' + String(x).replace(/[<&]/g, '') + '</li>'; }).join('');
+          d.innerHTML = '<h2 style="margin:0 0 8px;font-size:22px">O Papelada não abriu direito</h2>' +
+            '<p style="margin:0 0 16px;color:#a8adc4">Toque no botão para limpar o que o app guardou neste aparelho e abrir a versão atual. Seus arquivos não são afetados.</p>' +
+            '<button id="socorro-b" style="font:inherit;font-weight:650;color:#fff;background:#5672f5;border:0;border-radius:16px;padding:14px 18px;width:100%">Limpar e abrir de novo</button>' +
+            '<p style="margin:20px 0 6px;color:#8a8fa3;font-size:13px">Detalhes (mande um print se continuar):</p><ul style="margin:0;padding-left:18px;color:#8a8fa3;font-size:12.5px;word-break:break-word">' + (lista || '<li>a tela não carregou</li>') + '</ul>' +
+            '<p style="color:#8a8fa3;font-size:12px">' + navigator.userAgent.replace(/[<&]/g, '') + '</p>';
+          document.body.appendChild(d);
+          document.getElementById('socorro-b').onclick = function () {
+            var fim = function () { location.replace(location.pathname + '?r=' + Date.now()); };
+            try {
+              Promise.all([
+                navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : 0,
+                window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : 0,
+              ]).then(fim, fim);
+            } catch (x) { fim(); }
+          };
+        };
+        setTimeout(function () { var r = document.getElementById('root'); if (!r || !r.children.length) window.__socorro('a tela não carregou em 6 s'); }, 6000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

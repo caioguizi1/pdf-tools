@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
+import { Component, type ReactNode } from 'react';
 import { aplicarTema } from './lib/prefs';
 import { preaquecer } from './lib/motores';
 import { procurarAtualizacao } from './lib/atualizar';
@@ -32,12 +33,20 @@ try {
 // motores de PDF: chegam logo depois da 1ª tela
 ('requestIdleCallback' in window ? requestIdleCallback : (f: () => void) => setTimeout(f, 300))(() => preaquecer());
 
+/** Erro de tela: em vez de sumir tudo, mostra o socorro (index.html) com o motivo. */
+class Protecao extends Component<{ children: ReactNode }, { erro: boolean }> {
+  state = { erro: false };
+  static getDerivedStateFromError() { return { erro: true }; }
+  componentDidCatch(e: Error) { (window as unknown as { __socorro?: (m: string) => void }).__socorro?.('tela: ' + (e?.message ?? e)); }
+  render() { return this.state.erro ? null : this.props.children; }
+}
+
 const loadFeatures = () => import('./motion-features').then((r) => r.default);
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LazyMotion features={loadFeatures} strict>
       <MotionConfig reducedMotion="user">
-        <App />
+        <Protecao><App /></Protecao>
       </MotionConfig>
     </LazyMotion>
   </StrictMode>,
