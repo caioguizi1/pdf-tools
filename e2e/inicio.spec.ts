@@ -7,6 +7,13 @@ const FERRAMENTAS = ['Fotos para PDF', 'Tirar senha', 'Juntar PDFs', 'Organizar 
 const TELAS = ['unlock', 'protect', 'merge', 'organize', 'compress', 'watermark', 'word', 'images', 'settings', 'edit'];
 
 test.describe('Início, aparência e versão', () => {
+  test('ao abrir, o início já aparece pronto: nada anima, nada é montado na frente do usuário', async ({ page }) => {
+    await abrir(page);
+    await expect(page.locator('#h-list .item').first()).toBeVisible();
+    const animando = await page.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest?.('#v-home')).length);
+    expect(animando).toBe(0);
+  });
+
   test('Fotos para PDF em destaque, as outras 7 na lista; cada uma abre a sua tela e volta', { tag: '@safari' }, async ({ page }, info) => {
     const erros = await abrir(page);
     await expect(page.locator('#v-home .tool .tn')).toHaveText(FERRAMENTAS);

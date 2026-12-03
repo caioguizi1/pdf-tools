@@ -6,7 +6,7 @@
 @font-face {
   font-family: 'Geist Variable';
   font-style: normal;
-  font-display: swap;
+  font-display: block; /* a fonte vem do cache do app: sem trocar de letra na frente do usuário */
   font-weight: 100 900;
   src: url('./assets/fonts/geist-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -140,10 +140,6 @@ button.item:active { background: var(--card2) }
 [data-theme='light'] .card.tool { --card: #121528; --line: rgba(255, 255, 255, 0.08); --text: #f4f6fc; --mut: #b4bad2; --dim: #9ea4bc; --glass-brd: rgba(255, 255, 255, 0.1); color: var(--text); box-shadow: 0 18px 40px -10px rgba(25, 35, 110, 0.42) }
 [data-theme='light'] .card.tool .ico.cat { color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent) }
 
-/* entrada das listas (CSS puro, como no Fluxo) */
-@keyframes entra { from { opacity: 0; transform: translateY(8px) } }
-.anima > * { animation: entra 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; animation-delay: calc(0.04s + var(--n, 0) * 0.035s) }
-@media (prefers-reduced-motion: reduce) { .anima > * { animation: none } }
 
 /* Editar início */
 .erow { gap: 10px; padding: 8px 10px 8px 6px; min-height: 60px; transition: opacity 0.2s, box-shadow 0.2s; background: var(--card); position: relative }
@@ -392,7 +388,7 @@ button.item:active { background: var(--card2) }
 .shint { font-size: 13.5px; color: var(--mut); margin: 6px 2px 12px }
 .sheet .list { background: var(--card2) }
 [data-theme='light'] .sheet .list { background: #fff }
-.sacts .item { min-height: 54px; padding: 8px 14px; animation: entra 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; animation-delay: calc(var(--n) * 0.03s) }
+.sacts .item { min-height: 54px; padding: 8px 14px }
 .sacts .ico { width: 34px; height: 34px }
 .sacts .item.rec { background: color-mix(in srgb, var(--warn) 9%, var(--card)) }
 .sacts .item.rec .s { color: var(--warn) }
