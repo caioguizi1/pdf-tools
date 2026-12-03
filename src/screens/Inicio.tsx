@@ -134,7 +134,7 @@ export function EditarInicio({ ativa }: { ativa: boolean }) {
 
 /* ================= Ajustes ================= */
 export function Ajustes() {
-  const [teste, setTeste] = useState<string | null>(null), [testando, setTestando] = useState(false);
+  const [teste, setTeste] = useState<string | null>(null), [testando, setTestando] = useState(false), [testeFoto, setTesteFoto] = useState<string | null>(null);
   const t = tema.use(), ic = icones.use();
   return (
     <>
@@ -173,6 +173,18 @@ export function Ajustes() {
           <div className="m"><div className="t">Testar o scanner</div><div className="s s2" id="teste-scanner" style={{ whiteSpace: 'pre-line' }}>{teste ?? 'Confere se as redes que acham e desentortam a folha rodam neste aparelho.'}</div></div>
           <span className="dim">{testando ? '' : 'Testar'}</span>
         </button>
+        <label className="item" id="testar-foto">
+          <input type="file" accept="image/*" hidden disabled={testando} onChange={async (e) => {
+            const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+            setTestando(true); setTesteFoto('Testando a foto…');
+            try { const { testarFoto } = await import('../lib/fotos'); setTesteFoto((await testarFoto(f)).join('\n')); }
+            catch (er) { setTesteFoto('Erro: ' + String((er as Error)?.message ?? er)); }
+            finally { setTestando(false); }
+          }} />
+          <span className="ico"><Ico n="images" size={20} /></span>
+          <div className="m"><div className="t">Testar com uma foto</div><div className="s s2" id="teste-foto" style={{ whiteSpace: 'pre-line' }}>{testeFoto ?? 'Escolha a foto que saiu torta: mostra cada etapa do scanner nela.'}</div></div>
+          <span className="dim">{testando ? '' : 'Escolher'}</span>
+        </label>
       </div>
       <div className="footnote" id="ver">Papelada · v{__APP_VERSION__}</div>
       <Button kind="link" id="buscar-versao" onClick={async () => {

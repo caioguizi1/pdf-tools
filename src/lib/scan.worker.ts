@@ -18,6 +18,7 @@ export type PedidoScan =
   | { id: number; tipo: 'previa'; file: Blob }
   | { id: number; tipo: 'achar'; imagem: ImageBitmap; retangular: boolean }
   | { id: number; tipo: 'teste' }
+  | { id: number; tipo: 'diagnostico'; file: Blob }
   | { id: number; tipo: 'pagina'; file: Blob; rot: number; quad: Quad; giro: number; grade: Grade | null; prop: number | null; filtro: Filtro; inteira: boolean; qualidade: number; cap?: number };
 
 function desenhar(src: ImageBitmap, rot: number, cap: number) {
@@ -45,6 +46,17 @@ async function testar() {
 
 async function atender(p: PedidoScan): Promise<{ resposta: object; transferir: Transferable[] }> {
   if (p.tipo === 'teste') return { resposta: { linhas: await testar() }, transferir: [] };
+  if (p.tipo === 'diagnostico') { // Ajustes › Testar com uma foto: o mesmo caminho de uma foto nova, contando cada etapa
+    const t0 = performance.now(), log: string[] = [];
+    let b: ImageBitmap | undefined;
+    try { b = await createImageBitmap(p.file, { imageOrientation: 'from-image', resizeWidth: 1100, resizeQuality: 'high' }); } catch { b = await createImageBitmap(p.file, { imageOrientation: 'from-image' }); }
+    log.push(`foto: ${(p.file.size / 1e6).toFixed(1)} MB, aberta em ${b.width}×${b.height}`);
+    const c = desenhar(b, 0, 1100); b.close();
+    const r = await acharFolha(await motores(true), pixels(c), c.width, c.height, { log });
+    log.push(r.grade ? `resultado: DESENTORTADA${r.giro ? ', girada ' + r.giro + '°' : ''}` : `resultado: sem desentortar${r.motivo ? ' (' + r.motivo + ')' : ''}`);
+    log.push(`tempo: ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    return { resposta: { linhas: log }, transferir: [] };
+  }
   if (p.tipo === 'achar') { // de novo, numa imagem já aberta (botão Automático na conferência)
     const c = new OffscreenCanvas(p.imagem.width, p.imagem.height); c.getContext('2d', { willReadFrequently: true })!.drawImage(p.imagem, 0, 0); p.imagem.close();
     const r = await acharFolha(await motores(false), pixels(c), c.width, c.height, { aplanarFoto: false, retangular: p.retangular });

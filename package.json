@@ -1,7 +1,7 @@
 {
   "name": "papelada",
   "private": true,
-  "version": "6.3.3",
+  "version": "6.3.4",
   "type": "module",
   "description": "Papelada — ferramentas de PDF pessoais (PWA): tudo roda no aparelho, nada é enviado.",
   "scripts": {

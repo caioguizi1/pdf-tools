@@ -82,7 +82,7 @@ test.describe('Fotos para PDF', () => {
     // abre o ajuste da 1ª e arrasta um canto (a lupa aparece durante o arraste)
     await rows.nth(0).getByRole('button', { name: 'Recortar', exact: true }).click();
     await expect(page.locator('#crop')).toBeVisible({ timeout: 120_000 });
-    await expect(page.locator('#c-msg')).toHaveText('Confira o contorno. Arraste os cantos ou os lados para ajustar.');
+    await expect(page.locator('#c-msg')).toContainText('Confira o contorno. Arraste os cantos ou os lados para ajustar.');
     // prévia: a página pronta, e a aparência muda ali mesmo (e na tela de fora)
     await page.locator('#c-mode [data-v=prev]').click();
     await expect(page.locator('#c-out')).toBeVisible();
@@ -210,5 +210,12 @@ test.describe('Fotos para PDF', () => {
     expect((await page.locator('#teste-scanner').boundingBox())!.width).toBeGreaterThan(150);
     await evidencia(page, info, 'teste do scanner');
     expect(erros).toEqual([]);
+  });
+
+  test('Ajustes › Testar com uma foto: mostra cada etapa e se a folha foi desentortada @safari', async ({ page }) => {
+    await abrir(page, 'settings');
+    await page.setInputFiles('#testar-foto input', 'e2e/fixtures/cenas-dificeis/perspectiva-forte.jpg');
+    await expect(page.locator('#teste-foto')).toContainText('resultado: DESENTORTADA', { timeout: 120_000 });
+    await expect(page.locator('#teste-foto')).toContainText('3) na aplanada: folha achada');
   });
 });

@@ -37,11 +37,13 @@ export function orientar(d: ArrayLike<number>, W: number, H: number, q: Quad, pr
  * c: foto de trabalho (RGBA W×H, ~1100 px). aplanarFoto: passar pela UVDoc (foto nova). retangular: a foto já
  * é aplanada (botão Automático numa foto que já passou pela UVDoc).
  */
-export async function acharFolha(m: Motores, c: Uint8ClampedArray, W: number, H: number, { aplanarFoto = true, retangular = false } = {}): Promise<Achado> {
+export async function acharFolha(m: Motores, c: Uint8ClampedArray, W: number, H: number, { aplanarFoto = true, retangular = false, log = [] as string[] } = {}): Promise<Achado> {
   // 1) a folha na foto como veio
-  const r1 = await acharNaFoto(m, c, W, H, retangular);
+  const r1 = await acharNaFoto(m, c, W, H, retangular, undefined, undefined, log);
+  log.push(`1) foto ${W}×${H}: ${r1.quad ? 'folha achada (' + r1.fonte + ')' : 'folha não achada'}`);
   if (!aplanarFoto) return { F: c, w: W, h: H, grade: null, ...r1 };
-  if (!m.rodarUV) return { F: c, w: W, h: H, grade: null, ...r1, motivo: 'a rede de aplanar não carregou' };
+  if (!r1.quad) return { F: c, w: W, h: H, grade: null, ...r1 }; // sem folha na foto: nada a desentortar (marca à mão)
+  if (!m.rodarUV) { log.push('2) rede de aplanar não carregou'); return { F: c, w: W, h: H, grade: null, ...r1, motivo: 'a rede de aplanar não carregou' }; }
   // 2) a UVDoc olha a região da folha (com folga) e aplana
   try {
     const q = r1.quad;
@@ -55,21 +57,27 @@ export async function acharFolha(m: Motores, c: Uint8ClampedArray, W: number, H:
     const grade: Grade = { g, caixa, W, H };
     const k = 1100 / Math.max(caixa.w * W, caixa.h * H), w = Math.max(64, Math.round(caixa.w * W * k)), h = Math.max(64, Math.round(caixa.h * H * k));
     const F = aplanar(c, W, H, grade, new Uint8ClampedArray(w * h * 4), w, h);
-    // 3) na foto aplanada a folha é um retângulo alinhado
-    const r2 = await acharNaFoto(m, F, w, h, true, (q) => proporcaoDaFolha(q, 0, { g, caixa, W, H }));
-    if (!r2.quad) return { F: c, w: W, h: H, grade: null, ...r1 }; // sem folha (foto sem papel): nada a avisar
+    log.push(`2) aplanada: recorte ${caixa.w.toFixed(2)}×${caixa.h.toFixed(2)} da foto → ${w}×${h}`);
+    // 3) na foto aplanada a folha é um retângulo alinhado. Ela ocupa quase tudo, e aí a rede de cantos às vezes
+    // não tem certeza: aceita menos certeza e, sem nada, parte de onde a folha deve estar (o recorte foi feito
+    // em volta dela, com folga), para as bordas acharem o lugar exato.
+    const guia: Quad | undefined = q ? [[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88]] : undefined;
+    const r2 = await acharNaFoto(m, F, w, h, true, (qq) => proporcaoDaFolha(qq, 0, { g, caixa, W, H }), guia, log);
+    log.push(`3) na aplanada: ${r2.quad ? 'folha achada (' + r2.fonte + ')' : 'folha não achada'}`);
+    if (!r2.quad) return { F: c, w: W, h: H, grade: null, ...r1, motivo: q ? 'a folha não apareceu na foto aplanada' : null };
     return { F, w, h, grade, ...r2, prop: proporcaoDaFolha(r2.quad, 0, grade) };
-  } catch (e) { console.warn('UVDoc:', e); return { F: c, w: W, h: H, grade: null, ...r1, motivo: 'erro ao aplanar: ' + String((e as Error)?.message ?? e).slice(0, 200) }; }
+  } catch (e) { console.warn('UVDoc:', e); log.push('2) erro ao aplanar: ' + String((e as Error)?.message ?? e)); return { F: c, w: W, h: H, grade: null, ...r1, motivo: 'erro ao aplanar: ' + String((e as Error)?.message ?? e).slice(0, 200) }; }
 }
 
-async function acharNaFoto(m: Motores, F: Uint8ClampedArray, W: number, H: number, plano: boolean, prop?: (q: Quad) => number) {
+async function acharNaFoto(m: Motores, F: Uint8ClampedArray, W: number, H: number, plano: boolean, prop?: (q: Quad) => number, guiaPadrao?: Quad, log: string[] = []) {
   const peq = reduzir(F, W, H, DETECT_SIZE);
   let ml = null;
-  if (m.rodarML) { try { ml = await cantosML(m.rodarML, F, W, H); } catch (e) { console.warn(e); } }
+  if (m.rodarML) { try { ml = await cantosML(m.rodarML, F, W, H, plano ? 0.15 : 0.5); } catch (e) { console.warn(e); log.push('   rede de cantos: erro ' + String((e as Error)?.message ?? e)); } }
+  if (plano) log.push(`   rede de cantos: ${ml ? 'achou (certeza ' + Math.round(ml.chance * 100) + '%)' : 'não achou'}`);
   let quad: Quad | null = null, fonte = 'bordas';
   if (plano) {
-    const det = detectarDetalhe(peq.d, peq.w, peq.h, ml?.q, false, true), guia = det?.q ?? ml?.q ?? null;
-    if (guia) { quad = endireitarPeloTexto(F, W, H, recolher(ladosRetos(F, W, H, guia), W, H)); fonte = det?.fonte ?? 'ml'; }
+    const det = detectarDetalhe(peq.d, peq.w, peq.h, ml?.q, false, true), guia = det?.q ?? ml?.q ?? guiaPadrao ?? null;
+    if (guia) { quad = endireitarPeloTexto(F, W, H, recolher(ladosRetos(F, W, H, guia), W, H)); fonte = det?.fonte ?? (ml ? 'ml' : 'recorte'); }
   } else if (ml) {
     let det = detectarDetalhe(peq.d, peq.w, peq.h, ml.q);
     if (det?.divergiu && det.bordas) det = detectarDetalhe(peq.d, peq.w, peq.h, ml.q, await confirmarML(m.rodarML!, F, W, H, det.bordas));

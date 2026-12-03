@@ -52,13 +52,13 @@ export type Rodar = (entrada: Float32Array) => Promise<Record<string, { data: Ar
  * Detecção pela rede em duas passadas: a foto inteira acha a folha; a segunda olha só a região dela
  * (com folga), em resolução maior, e acerta os cantos com mais precisão.
  */
-export async function cantosML(rodar: Rodar, d: ArrayLike<number>, W: number, H: number) {
+export async function cantosML(rodar: Rodar, d: ArrayLike<number>, W: number, H: number, minimo = 0.5) {
   const inteira = { x: 0, y: 0, w: W, h: H };
   const p1 = saidaML(await rodar(entradaML(d, W, H, inteira)), inteira, W, H);
-  if (!p1 || p1.chance < 0.5) return null;
+  if (!p1 || p1.chance < minimo) return null;
   const r = caixa(p1.q, W, H);
   const p2 = saidaML(await rodar(entradaML(d, W, H, r)), r, W, H);
-  return p2 && p2.chance >= 0.5 && distancia(p1.q, p2.q, W, H) < 0.08 ? p2 : p1;
+  return p2 && p2.chance >= minimo && distancia(p1.q, p2.q, W, H) < 0.08 ? p2 : p1;
 }
 /** A rede olha só em volta de um palpite (outro detector) e diz se a folha está mesmo ali. */
 export async function confirmarML(rodar: Rodar, d: ArrayLike<number>, W: number, H: number, palpite: Quad) {

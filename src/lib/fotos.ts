@@ -108,6 +108,12 @@ export async function testarScanner(): Promise<string[]> {
   catch (e) { return ['Segundo plano: não abriu (' + (motivoWorker || String((e as Error)?.message ?? e)) + ')']; }
 }
 
+/** Diagnóstico com uma foto (Ajustes): cada etapa do scanner, como numa foto nova. */
+export async function testarFoto(file: File): Promise<string[]> {
+  try { return (await pedir({ tipo: 'diagnostico', file })).linhas ?? []; }
+  catch (e) { return ['Segundo plano: ' + (motivoWorker || String((e as Error)?.message ?? e))]; }
+}
+
 /** Acha o papel de novo numa imagem já aberta (rede neural + bordas, no worker); sem worker, só as bordas. */
 export async function acharPapel(prev: HTMLCanvasElement, retangular = false): Promise<{ quad: Quad | null; giro: number }> {
   try {

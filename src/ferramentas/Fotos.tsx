@@ -329,7 +329,7 @@ function Recorte({ foto, filtro, onFiltro, onFechar, onOk, passo }: {
   passo?: { i: number; resta: number };
 }) {
   const [modo, setModo] = useState<'edit' | 'prev'>('edit');
-  const msgInicial = (x: Foto) => (x.auto || x.edited ? 'Confira o contorno. Arraste os cantos ou os lados para ajustar.' : 'Não achei o papel sozinho. Arraste os cantos até as bordas da folha.');
+  const msgInicial = (x: Foto) => (x.auto || x.edited ? (x.grade ? 'Folha desentortada. ' : '') + 'Confira o contorno. Arraste os cantos ou os lados para ajustar.' : 'Não achei o papel sozinho. Arraste os cantos até as bordas da folha.');
   const [msg, setMsg] = useState(msgInicial(foto));
   // active: 0–3 = canto; 4–7 = lado (entre o canto k e o k+1), que move os dois cantos juntos
   const ed = useRef({ prev: foto.prev!, rot: foto.rot, giro: foto.giro, quad: foto.quad.map((p) => p.slice() as [number, number]) as Quad, active: -1, off: [0, 0] as [number, number], sc: 1,
