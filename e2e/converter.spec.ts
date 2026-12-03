@@ -189,7 +189,7 @@ test.describe('Fotos para PDF', () => {
     for (const a of casos) {
       await expect(page.locator('#crop')).toBeVisible();
       const { pts, w, h } = await page.locator('#c-poly').evaluate((el) => {
-        const svg = el.ownerSVGElement!, vb = svg.viewBox.baseVal;
+        const svg = (el as SVGPolygonElement).ownerSVGElement!, vb = svg.viewBox.baseVal;
         return { pts: el.getAttribute('points')!.split(' ').map((p) => p.split(',').map(Number)), w: vb.width, h: vb.height };
       });
       const g = gab.find((x) => x.arquivo === a)!.cantos;
