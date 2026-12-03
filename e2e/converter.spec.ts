@@ -218,4 +218,17 @@ test.describe('Fotos para PDF', () => {
     await expect(page.locator('#teste-foto')).toContainText('resultado: DESENTORTADA', { timeout: 120_000 });
     await expect(page.locator('#teste-foto')).toContainText('3) na aplanada: folha achada');
   });
+
+  test('sem o trabalhador das páginas, a página sai desentortada mesmo assim (feita na tela)', async ({ page }) => {
+    // no iPhone, montar a página junto com as redes estourava a memória e caía num caminho que não desentortava
+    await page.addInitScript(() => { const W = window.Worker; (window as unknown as { Worker: unknown }).Worker = function (u: string | URL, o?: WorkerOptions) { if (o?.name === 'paginas') throw new Error('bloqueado no teste'); return new W(u, o); }; });
+    await abrir(page, 'images');
+    await page.setInputFiles('[data-for=images] input', 'e2e/fixtures/cenas-dificeis/folha-deitada.jpg');
+    await expect(page.locator('#c-msg')).toContainText('Folha desentortada.', { timeout: 150_000 });
+    await page.click('#c-ok');
+    await page.click('#go-images');
+    const doc = await abrirPdf((await baixar(page, 'images')).bytes);
+    const { width, height } = doc.getPage(0).getSize();
+    expect(height).toBeGreaterThan(width); // de lado → em pé, pelo mesmo caminho desentortado
+  });
 });

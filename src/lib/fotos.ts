@@ -5,7 +5,8 @@
  */
 import { DETECT_SIZE, detectRGBA, girarCantos, isFull, outSize, propGirada, warpRGBA, type Filtro, type Quad } from './scan';
 import type { PedidoScan } from './scan.worker';
-import type { Grade } from './uvdoc';
+import { malhaDaPagina, type Grade } from './uvdoc';
+import { warpMalha } from './malha';
 
 type Fonte = HTMLCanvasElement | ImageBitmap | HTMLImageElement;
 const larg = (s: Fonte) => ('naturalWidth' in s ? s.naturalWidth : s.width);
@@ -50,37 +51,48 @@ async function decodificar(file: Blob): Promise<ImageBitmap | HTMLImageElement> 
   }
 }
 
-/* --- segundo plano (Web Worker); sem ele, o mesmo trabalho roda na tela, uma página por vez --- */
+/*
+ * --- segundo plano (Web Workers); sem eles, o mesmo trabalho roda na tela, uma página por vez ---
+ * Dois trabalhadores separados: o do scanner (carrega as redes, ~300 MB de memória) e o das páginas finais
+ * (só faz contas na foto em alta, sem redes). Juntos no mesmo, o iPhone ficava sem memória ao montar a página
+ * e o app caía num caminho que não desentortava.
+ */
 type Resp = { id: number; ok: boolean; erro?: string; imagem?: ImageBitmap; quad?: Quad | null; giro?: number; grade?: Grade | null; prop?: number | null; motivo?: string | null; linhas?: string[]; jpg?: ArrayBuffer; w?: number; h?: number };
-let wk: Worker | null = null, semWorker = false, seq = 0, motivoWorker = '';
-const pend = new Map<number, { ok: (r: Resp) => void; erro: (e: Error) => void }>();
 type SemId<T> = T extends unknown ? Omit<T, 'id'> : never;
+let motivoWorker = '';
+function trabalhador(nome: string) {
+  let wk: Worker | null = null, quebrado = false, seq = 0;
+  const pend = new Map<number, { ok: (r: Resp) => void; erro: (e: Error) => void }>();
+  const falhar = (err: Error, deVez = false) => {
+    motivoWorker = err.message; if (deVez) quebrado = true;
+    for (const p of pend.values()) p.erro(err); pend.clear();
+    wk?.terminate(); wk = null; // a próxima tentativa abre um novo
+  };
+  return (msg: SemId<PedidoScan>, limite: number): Promise<Resp> => {
+    if (quebrado || typeof Worker === 'undefined') return Promise.reject(new Error('sem worker'));
+    if (!wk) {
+      try { wk = new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module', name: nome }); }
+      catch (e) { quebrado = true; motivoWorker = String((e as Error)?.message ?? e); return Promise.reject(e); }
+      wk.onmessage = ({ data }: MessageEvent<Resp & { pronto?: boolean }>) => {
+        if ('pronto' in data) { if (!data.pronto) falhar(new Error('sem OffscreenCanvas'), true); return; }
+        const p = pend.get(data.id); if (!p) return;
+        pend.delete(data.id);
+        if (data.ok) p.ok(data); else p.erro(new Error(data.erro));
+      };
+      wk.onerror = (ev) => falhar(new Error('o trabalho em segundo plano parou' + (ev?.message ? ': ' + ev.message : ' (memória do aparelho?)')));
+    }
+    return new Promise((ok, erro) => {
+      const id = ++seq, t = setTimeout(() => {
+        if (pend.has(id)) falhar(new Error(`sem resposta em ${limite / 1000} s (o aparelho pode ter fechado o trabalho em segundo plano por falta de memória)`));
+      }, limite);
+      pend.set(id, { ok: (r) => { clearTimeout(t); ok(r); }, erro: (e) => { clearTimeout(t); erro(e); } });
+      wk!.postMessage({ ...msg, id }, 'imagem' in msg ? [msg.imagem] : []);
+    });
+  };
+}
+const scanner = trabalhador('scanner'), paginas = trabalhador('paginas');
 function pedir(msg: SemId<PedidoScan>): Promise<Resp> {
-  if (semWorker || typeof Worker === 'undefined') return Promise.reject(new Error('sem worker'));
-  if (!wk) {
-    try { wk = new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' }); }
-    catch (e) { semWorker = true; motivoWorker = String((e as Error)?.message ?? e); return Promise.reject(e); }
-    const falhar = (err: Error) => { semWorker = true; motivoWorker = err.message; for (const p of pend.values()) p.erro(err); pend.clear(); };
-    wk.onmessage = ({ data }: MessageEvent<Resp & { pronto?: boolean }>) => {
-      if ('pronto' in data) { if (!data.pronto) falhar(new Error('sem OffscreenCanvas')); return; }
-      const p = pend.get(data.id); if (!p) return;
-      pend.delete(data.id);
-      if (data.ok) p.ok(data); else p.erro(new Error(data.erro));
-    };
-    wk.onerror = (ev) => falhar(new Error('o trabalho em segundo plano parou' + (ev?.message ? ': ' + ev.message : ' (memória do aparelho?)')));
-  }
-  // sem resposta (o iPhone pode fechar o segundo plano por memória sem avisar): desiste, fecha e recomeça na próxima
-  const limite = msg.tipo === 'pagina' ? 120_000 : 90_000;
-  return new Promise((ok, erro) => {
-    const id = ++seq, t = setTimeout(() => {
-      if (!pend.has(id)) return;
-      motivoWorker = `sem resposta em ${limite / 1000} s (o aparelho pode ter fechado o trabalho em segundo plano por falta de memória)`;
-      for (const p of pend.values()) p.erro(new Error(motivoWorker)); pend.clear();
-      wk?.terminate(); wk = null;
-    }, limite);
-    pend.set(id, { ok: (r) => { clearTimeout(t); ok(r); }, erro: (e) => { clearTimeout(t); erro(e); } });
-    wk!.postMessage({ ...msg, id }, 'imagem' in msg ? [msg.imagem] : []);
-  });
+  return msg.tipo === 'pagina' ? paginas(msg, 180_000) : scanner(msg, 120_000);
 }
 
 /**
@@ -127,16 +139,36 @@ let filaTela: Promise<unknown> = Promise.resolve();
 /** A página final em JPEG (endireitada, com a aparência). */
 export async function paginaFinal(file: File, rot: number, quad: Quad, filtro: Filtro, giro = 0, grade: Grade | null = null, prop: number | null = null): Promise<{ jpg: Uint8Array; w: number; h: number }> {
   const inteira = isFull(quad), qualidade = filtro === 'pb' ? 0.8 : 0.85;
-  try {
-    const r = await pedir({ tipo: 'pagina', file, rot, quad, giro, grade, prop, filtro, inteira, qualidade });
-    return { jpg: new Uint8Array(r.jpg!), w: r.w!, h: r.h! };
-  } catch {
+  // até duas tentativas no segundo plano (a segunda num trabalhador novo, com a memória zerada)
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    try {
+      const r = await pedir({ tipo: 'pagina', file, rot, quad, giro, grade, prop, filtro, inteira, qualidade });
+      return { jpg: new Uint8Array(r.jpg!), w: r.w!, h: r.h! };
+    } catch (e) { console.warn('página no segundo plano:', e); }
+  }
+  {
+    // na tela: o mesmo resultado (desentortada pela malha, quando há grade), uma página por vez
     const feito = filaTela.then(async () => {
       await new Promise((r) => setTimeout(r, 0));
       const bmp = await decodificar(file);
+      if (grade) {
+        const full = desenharGirado(bmp, 0, 2400);
+        if ('close' in bmp) bmp.close();
+        const W = full.width, H = full.height, sd = full.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data;
+        const fw = grade.caixa.w * W, fh = grade.caixa.h * H, Wr = rot % 180 ? fh : fw, Hr = rot % 180 ? fw : fh;
+        const q = girarCantos(quad, giro), [ow, oh] = outSize(q, Wr, Hr, 2000, propGirada(prop, giro));
+        const pg = document.createElement('canvas'); pg.width = ow; pg.height = oh;
+        const ctx = pg.getContext('2d')!, img = ctx.createImageData(ow, oh);
+        warpMalha(sd, W, H, malhaDaPagina(q, rot, grade), img.data, ow, oh, filtro);
+        ctx.putImageData(img, 0, 0);
+        const blob = await new Promise<Blob | null>((r) => pg.toBlob(r, 'image/jpeg', qualidade));
+        const res = { jpg: new Uint8Array(await blob!.arrayBuffer()), w: ow, h: oh };
+        full.width = full.height = 0; pg.width = pg.height = 0;
+        return res;
+      }
       const full = desenharGirado(bmp, rot, 3200);
       if ('close' in bmp) bmp.close();
-      const pg = inteira && filtro === 'original' && !giro ? full : endireitar(full, quad, 2400, filtro, giro);
+      const pg = inteira && filtro === 'original' && !giro ? full : endireitar(full, quad, 2400, filtro, giro, prop);
       const blob = await new Promise<Blob | null>((r) => pg.toBlob(r, 'image/jpeg', qualidade));
       const res = { jpg: new Uint8Array(await blob!.arrayBuffer()), w: pg.width, h: pg.height };
       full.width = full.height = 0; pg.width = pg.height = 0;
