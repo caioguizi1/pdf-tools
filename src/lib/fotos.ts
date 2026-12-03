@@ -3,8 +3,9 @@
  * Cada foto: miniatura de trabalho (1100 px) + onde está o papel → página final preparada em segundo plano
  * assim que entra ou muda; "Criar PDF" só junta as páginas já prontas.
  */
-import { DETECT_SIZE, detectRGBA, girarCantos, isFull, outSize, warpRGBA, type Filtro, type Quad } from './scan';
+import { DETECT_SIZE, detectRGBA, girarCantos, isFull, outSize, propGirada, warpRGBA, type Filtro, type Quad } from './scan';
 import type { PedidoScan } from './scan.worker';
+import type { Grade } from './uvdoc';
 
 type Fonte = HTMLCanvasElement | ImageBitmap | HTMLImageElement;
 const larg = (s: Fonte) => ('naturalWidth' in s ? s.naturalWidth : s.width);
@@ -22,10 +23,10 @@ export function detectar(src: Fonte): Quad | null {
   return detectRGBA(d, w, h);
 }
 /** Canvas novo com a folha "endireitada" (e em pé: giro) e a aparência escolhida. */
-export function endireitar(src: HTMLCanvasElement, quad0: Quad, cap: number, filtro: Filtro, giro = 0) {
+export function endireitar(src: HTMLCanvasElement, quad0: Quad, cap: number, filtro: Filtro, giro = 0, prop: number | null = null) {
   const W = src.width, H = src.height, quad = girarCantos(quad0, giro);
   const sd = src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data;
-  const [ow, oh] = outSize(quad, W, H, cap);
+  const [ow, oh] = outSize(quad, W, H, cap, propGirada(prop, giro));
   const out = document.createElement('canvas'); out.width = ow; out.height = oh;
   const octx = out.getContext('2d')!, od = octx.createImageData(ow, oh);
   warpRGBA(sd, W, H, quad, od.data, ow, oh, filtro);
@@ -50,7 +51,7 @@ async function decodificar(file: Blob): Promise<ImageBitmap | HTMLImageElement> 
 }
 
 /* --- segundo plano (Web Worker); sem ele, o mesmo trabalho roda na tela, uma página por vez --- */
-type Resp = { id: number; ok: boolean; erro?: string; imagem?: ImageBitmap; quad?: Quad | null; giro?: number; jpg?: ArrayBuffer; w?: number; h?: number };
+type Resp = { id: number; ok: boolean; erro?: string; imagem?: ImageBitmap; quad?: Quad | null; giro?: number; grade?: Grade | null; prop?: number | null; jpg?: ArrayBuffer; w?: number; h?: number };
 let wk: Worker | null = null, semWorker = false, seq = 0;
 const pend = new Map<number, { ok: (r: Resp) => void; erro: (e: Error) => void }>();
 type SemId<T> = T extends unknown ? Omit<T, 'id'> : never;
@@ -71,37 +72,40 @@ function pedir(msg: SemId<PedidoScan>): Promise<Resp> {
   return new Promise((ok, erro) => { const id = ++seq; pend.set(id, { ok, erro }); wk!.postMessage({ ...msg, id }, 'imagem' in msg ? [msg.imagem] : []); });
 }
 
-/** Miniatura de trabalho (até 1100 px), onde está o papel e quanto girar a página para o texto ficar em pé. */
-export async function prepararFoto(file: File): Promise<{ prev: HTMLCanvasElement; quad: Quad | null; giro: number }> {
+/**
+ * Foto de trabalho (até 1100 px, já aplanada pela UVDoc quando ela roda), onde está o papel, quanto girar a
+ * página para o texto ficar em pé e a grade da UVDoc (para a página final sair da foto em alta).
+ */
+export async function prepararFoto(file: File): Promise<{ prev: HTMLCanvasElement; quad: Quad | null; giro: number; grade: Grade | null; prop: number | null }> {
   try {
     const r = await pedir({ tipo: 'previa', file });
     const c = document.createElement('canvas'); c.width = r.imagem!.width; c.height = r.imagem!.height;
     c.getContext('2d', { willReadFrequently: true })!.drawImage(r.imagem!, 0, 0);
     r.imagem!.close();
-    return { prev: c, quad: r.quad ?? null, giro: r.giro ?? 0 };
+    return { prev: c, quad: r.quad ?? null, giro: r.giro ?? 0, grade: r.grade ?? null, prop: r.prop ?? null };
   } catch {
     const bmp = await decodificar(file);
     const prev = desenharGirado(bmp, 0, 1100);
     if ('close' in bmp) bmp.close();
-    return { prev, quad: detectar(prev), giro: 0 };
+    return { prev, quad: detectar(prev), giro: 0, grade: null, prop: null };
   }
 }
 
 /** Acha o papel de novo numa imagem já aberta (rede neural + bordas, no worker); sem worker, só as bordas. */
-export async function acharPapel(prev: HTMLCanvasElement): Promise<{ quad: Quad | null; giro: number }> {
+export async function acharPapel(prev: HTMLCanvasElement, retangular = false): Promise<{ quad: Quad | null; giro: number }> {
   try {
     const imagem = await createImageBitmap(prev);
-    const r = await pedir({ tipo: 'achar', imagem });
+    const r = await pedir({ tipo: 'achar', imagem, retangular });
     return { quad: r.quad ?? null, giro: r.giro ?? 0 };
   } catch { return { quad: detectar(prev), giro: 0 }; }
 }
 
 let filaTela: Promise<unknown> = Promise.resolve();
 /** A página final em JPEG (endireitada, com a aparência). */
-export async function paginaFinal(file: File, rot: number, quad: Quad, filtro: Filtro, giro = 0): Promise<{ jpg: Uint8Array; w: number; h: number }> {
+export async function paginaFinal(file: File, rot: number, quad: Quad, filtro: Filtro, giro = 0, grade: Grade | null = null, prop: number | null = null): Promise<{ jpg: Uint8Array; w: number; h: number }> {
   const inteira = isFull(quad), qualidade = filtro === 'pb' ? 0.8 : 0.85;
   try {
-    const r = await pedir({ tipo: 'pagina', file, rot, quad, giro, filtro, inteira, qualidade });
+    const r = await pedir({ tipo: 'pagina', file, rot, quad, giro, grade, prop, filtro, inteira, qualidade });
     return { jpg: new Uint8Array(r.jpg!), w: r.w!, h: r.h! };
   } catch {
     const feito = filaTela.then(async () => {

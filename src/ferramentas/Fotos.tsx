@@ -12,6 +12,7 @@ import { pdfLib } from '../lib/motores';
 import urlExemplo from '../assets/exemplo.jpg';
 import { cleanName, paginas, plural } from '../lib/nucleo';
 import { FULL, isFull, order, rotCW, type Filtro, type Pt, type Quad } from '../lib/scan';
+import { proporcaoDaFolha, type Grade } from '../lib/uvdoc';
 import { Button, Segmented } from '../ui/Controls';
 import { Ico } from '../ui/Ico';
 import { spring } from '../ui/motion';
@@ -19,7 +20,7 @@ import { Progresso, ResultadoCartao, Secao, StatusLinha, TelaFerramenta, useFerr
 import { CampoNome } from './Paginas';
 
 interface Foto {
-  k: number; file: File; prev: HTMLCanvasElement | null; rot: number; quad: Quad; giro: number; auto: boolean; edited: boolean;
+  k: number; file: File; prev: HTMLCanvasElement | null; rot: number; quad: Quad; giro: number; grade: Grade | null; prop: number | null; auto: boolean; edited: boolean;
   thumb: HTMLCanvasElement | null; job: { chave: string; p: Promise<{ jpg: Uint8Array; w: number; h: number }>; pronto: boolean } | null;
 }
 const DESC_FILTRO: Record<Filtro, string> = {
@@ -30,7 +31,7 @@ const DESC_FILTRO: Record<Filtro, string> = {
 };
 const FILTROS: { v: Filtro; label: string; aria?: string }[] = [{ v: 'original', label: 'Original' }, { v: 'cor', label: 'Escaneado' }, { v: 'cinza', label: 'Cinza' }, { v: 'pb', label: 'P&B', aria: 'Preto e branco' }];
 const A4: [number, number] = [595.28, 841.89];
-type Amostrada = { prev: HTMLCanvasElement | null; quad: Quad; giro: number; thumb: HTMLCanvasElement | null };
+type Amostrada = { prev: HTMLCanvasElement | null; quad: Quad; giro: number; prop?: number | null; thumb: HTMLCanvasElement | null };
 /** O exemplo (folha fictícia numa mesa): o mesmo motor roda nele, então o que aparece é o que o app faz. */
 let exemploP: Promise<Amostrada | null> | null = null;
 function carregarExemplo() {
@@ -69,29 +70,29 @@ export function Fotos({ ativa }: { ativa: boolean }) {
   const [fila, setFila] = useState<number[]>([]);
   const exemplo = useExemplo();
 
-  const chave = (it: Foto) => it.rot + '|' + it.giro + '|' + it.quad.map((p) => p[0].toFixed(4) + ',' + p[1].toFixed(4)).join(';') + '|' + filtroRef.current;
+  const chave = (it: Foto) => it.rot + '|' + it.giro + '|' + (it.grade ? 'g' : '') + '|' + it.quad.map((p) => p[0].toFixed(4) + ',' + p[1].toFixed(4)).join(';') + '|' + filtroRef.current;
   const preparar = useCallback((it: Foto) => {
     if (!it.prev) return null;
     const k = chave(it);
     if (it.job && it.job.chave === k) return it.job.p;
-    const job = { chave: k, p: paginaFinal(it.file, it.rot, it.quad, filtroRef.current, it.giro), pronto: false };
+    const job = { chave: k, p: paginaFinal(it.file, it.rot, it.quad, filtroRef.current, it.giro, it.grade, it.prop), pronto: false };
     it.job = job;
     job.p.then(() => { job.pronto = true; redesenhar(); }, () => {});
     redesenhar();
     return job.p;
   }, []);
-  const miniatura = (it: Foto) => { it.thumb = it.prev ? endireitar(it.prev, it.quad, 300, filtroRef.current, it.giro) : null; };
+  const miniatura = (it: Foto) => { it.thumb = it.prev ? endireitar(it.prev, it.quad, 300, filtroRef.current, it.giro, it.prop) : null; };
 
   const abrir = async (files: File[]) => {
     f.setRes(null);
-    const novos: Foto[] = files.map((file) => ({ k: ++seqF, file, prev: null, rot: 0, quad: FULL(), giro: 0, auto: false, edited: false, thumb: null, job: null }));
+    const novos: Foto[] = files.map((file) => ({ k: ++seqF, file, prev: null, rot: 0, quad: FULL(), giro: 0, grade: null, prop: null, auto: false, edited: false, thumb: null, job: null }));
     lista.current.push(...novos); redesenhar();
-    f.setStatus(plural(files.length, 'foto', 'fotos') + ': procurando o papel…');
+    f.setStatus(plural(files.length, 'foto', 'fotos') + ': endireitando a folha…');
     let ruins = 0, achou = 0, ok = 0;
     for (const it of novos) {
       try {
         const r = await prepararFoto(it.file);
-        it.prev = r.prev;
+        it.prev = r.prev; it.grade = r.grade; it.prop = r.prop;
         if (r.quad) { it.quad = r.quad; it.giro = r.giro; it.auto = true; achou++; }
         miniatura(it); ok++; redesenhar();
       } catch (e) { console.error(e); ruins++; lista.current.splice(lista.current.indexOf(it), 1); redesenhar(); }
@@ -177,7 +178,7 @@ export function Fotos({ ativa }: { ativa: boolean }) {
             passo={{ i: 0, resta: fila.length - 1 }}
             onOk={(r) => {
               const it = editando, mexeu = r.rot !== it.rot || r.giro !== it.giro || r.quad.some((p, j) => Math.abs(p[0] - it.quad[j][0]) + Math.abs(p[1] - it.quad[j][1]) > 1e-4);
-              if (mexeu) { Object.assign(it, r, { edited: true }); miniatura(it); f.setRes(null); preparar(it); }
+              if (mexeu) { Object.assign(it, r, { edited: true, prop: it.grade ? proporcaoDaFolha(r.quad, r.rot, it.grade) : null }); miniatura(it); f.setRes(null); preparar(it); }
               setFila((x) => x.slice(1)); redesenhar();
             }} />
         )}
@@ -224,8 +225,8 @@ function ComoFunciona({ ex, filtro, onFotos }: { ex: Amostrada | null; filtro: F
 /** Amostra da aparência com a 1ª foto (ou um quadro vazio antes de ter foto). */
 function Amostra({ foto, filtro }: { foto: Amostrada | null; filtro: Filtro }) {
   const [c, setC] = useState<HTMLCanvasElement | null>(null);
-  const prev = foto?.prev, quad = foto?.quad, giro = foto?.giro ?? 0;
-  useEffect(() => { setC(prev && quad ? endireitar(prev, quad, 220, filtro, giro) : null); }, [prev, quad, filtro, giro]);
+  const prev = foto?.prev, quad = foto?.quad, giro = foto?.giro ?? 0, prop = foto?.prop ?? null;
+  useEffect(() => { setC(prev && quad ? endireitar(prev, quad, 220, filtro, giro, prop) : null); }, [prev, quad, filtro, giro, prop]);
   return c ? <Canvas c={c} className="sw-c" /> : <span className="sph" />;
 }
 
@@ -362,11 +363,11 @@ function Recorte({ foto, filtro, onFiltro, onFechar, onOk, passo }: {
   const previa = useCallback(() => {
     const e = ed.current, st = stage.current, c = out.current; if (!st || !c) return;
     const r = st.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    const o = endireitar(e.prev, order(e.quad), Math.min(1600, Math.max(r.width, r.height) * dpr), filtro, e.giro);
+    const q = order(e.quad), o = endireitar(e.prev, q, Math.min(1600, Math.max(r.width, r.height) * dpr), filtro, e.giro, foto.grade ? proporcaoDaFolha(q, e.rot, foto.grade) : null);
     const sc = Math.min(r.width / o.width, r.height / o.height), w = o.width * sc, h = o.height * sc;
     c.width = o.width; c.height = o.height; c.getContext('2d')!.drawImage(o, 0, 0); o.width = o.height = 0;
     Object.assign(c.style, { left: (r.width - w) / 2 + 'px', top: (r.height - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
-  }, [filtro]);
+  }, [filtro, foto]);
   // conferência em sequência: a mesma tela troca de foto (sem fechar e abrir de novo)
   const vista = useRef(foto.k);
   useEffect(() => {
@@ -424,14 +425,14 @@ function Recorte({ foto, filtro, onFiltro, onFechar, onOk, passo }: {
   const girar = () => { const e = ed.current; e.prev = desenharGirado(e.prev, 90, 4000); e.rot = (e.rot + 90) % 360; e.quad = rotCW(e.quad); posicionar(); if (modo === 'prev') previa(); };
   const automatico = async () => {
     setMsg('Procurando o papel…');
-    const r = await acharPapel(ed.current.prev);
+    const r = await acharPapel(ed.current.prev, !!foto.grade);
     if (r.quad) { ed.current.quad = r.quad; ed.current.giro = r.giro; setMsg('Papel detectado.'); } else setMsg('Não encontrei as bordas. Arraste os cantos manualmente.');
     desenhar(); if (modo === 'prev') previa();
   };
   const inteira = () => { ed.current.quad = FULL(); setMsg('Usando a foto inteira.'); desenhar(); };
   const prev = modo === 'prev';
   return (
-    <m.div className="crop" id="crop" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 40 }} transition={spring}>
+    <m.div className="crop" id="crop" data-aplanada={foto.grade ? "1" : "0"} initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 40 }} transition={spring}>
       <div className="cbar"><button type="button" className="sh-btn" id="c-cancel" onClick={onFechar}>{passo?.resta ? 'Parar' : 'Cancelar'}</button>
         <span className="ct"><b>Conferir recorte</b>{passo && passo.resta > 0 && <small id="c-passo">faltam {passo.resta}</small>}</span>
         <button type="button" id="c-ok" className="sh-btn forte" onClick={() => onOk({ quad: order(ed.current.quad), prev: ed.current.prev, rot: ed.current.rot, giro: ed.current.giro })}>{passo?.resta ? 'Próxima' : 'OK'}</button></div>

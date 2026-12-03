@@ -15,7 +15,9 @@ A mesma base do **Fluxo** (app de finanças): mesmas peças de tela, mesmo jeito
 - **qpdf 11 em WebAssembly** — tirar e colocar senha (AES-256) e comprimir sem perda
 - **fflate** — compactar o `.docx`
 - **Web Worker** (`scan.worker.ts`, com OffscreenCanvas) — Fotos para PDF em segundo plano, sem travar a tela
-- **Rede de cantos DocCornerNet LEAN** (pacote `scanic-ml`, MIT) + **ONNX Runtime Web mínimo** (do `scanic`, MIT) — acha a folha em fotos reais; ~3,4 MB, vai junto no app e roda no aparelho
+- **UVDoc** (Verhoeven et al., 2023, MIT; pesos em 8 bits, 8 MB) — aplana a folha curvada/dobrada, como o CamScanner
+- **Rede de cantos DocCornerNet LEAN** (pacote `scanic-ml`, MIT) — acha a folha em fotos reais
+- **ONNX Runtime Web 1.23** (WebAssembly, MIT) — roda as duas redes no worker; tudo vai junto no app e roda no aparelho (~22 MB, baixados no 1º uso do Fotos para PDF e guardados)
 - **Vitest** — testes do motor (detecção do papel, proporção, Word, marca d'água, versão)
 - **Playwright Test** — testes de ponta a ponta no app de verdade (Chromium e Safari/WebKit), com prints como evidência
 
@@ -35,7 +37,10 @@ src/lib/nucleo.ts        regras puras (com testes): ferramentas e tela inicial, 
 src/lib/scan.ts          Fotos para PDF (com testes): detecção do papel (região + retas, nota pela borda),
                          proporção real, homografia, realce de scanner (fundo por canal, nitidez, P&B)
 src/lib/motores.ts       pdf.js, pdf-lib, qpdf, fflate sob demanda; senha, rasterizar, salvar/compartilhar
-src/lib/ml.ts            rede de cantos (entrada 224×224, duas passadas, confirmação) · ml-motor.ts carrega o modelo no worker
+src/lib/scanner.ts       o caminho da foto até os cantos (o mesmo no worker e nos testes): acha → UVDoc aplana → acha de novo
+src/lib/uvdoc.ts         UVDoc: entrada, grade, foto aplanada, proporção de verdade · malha.ts warp pela malha da página
+src/lib/ml.ts            rede de cantos (entrada 224×224, duas passadas, confirmação) · ml-motor.ts carrega as redes no worker
+src/modelos/             uvdoc-q8.onnx (UVDoc em 8 bits) e a licença dela
 src/lib/fotos.ts         ponte do scan com canvas e o worker · src/lib/prefs.ts preferências deste aparelho
 src/lib/atualizar.ts     pergunta a versão publicada (version.json) e troca na hora; plano B limpa o cache
 public/icons/            ícone do app (180, 192, 512, 1024) · icons-fonte/ o desenho de origem
@@ -43,6 +48,7 @@ e2e/                     testes de ponta a ponta (Playwright) · util.ts · fixt
                          fixtures/cenas e cenas-dificeis: 23 fotos com os cantos certos, para medir a detecção)
 scripts/                 manter-anteriores.mjs (no CI: mantém os arquivos da versão anterior) · versao.mjs · versoes.mjs (tags/releases) · resumo-e2e.mjs (evidência) · gerar-fixtures.mjs · gerar-fotos.py
                          gerar-cenas.py e gerar-cenas-dificeis.py (bancos de fotos + exemplo do app) · medir-deteccao.ts e medir-ml.ts (acerto da detecção)
+                         exportar-uvdoc.py (gera src/modelos/uvdoc-q8.onnx a partir dos pesos oficiais)
 docs/evidencias/         resumo dos testes E2E de cada versão (GMUD)
 ```
 
@@ -87,10 +93,11 @@ npm run e2e        # testes de ponta a ponta no dist/ (relatório em relatorio-e
 - Os arquivos são lidos com `<input type=file>` e processados na memória do aparelho; nada é enviado e nada
   fica guardado no app (só tema e estilo de ícone, no `localStorage`).
 - As bibliotecas vão junto no build (sem CDN) e ficam guardadas no aparelho: o app não chama nenhum outro endereço.
-  A rede neural do Fotos para PDF também: o modelo é um arquivo do próprio app e roda no aparelho.
+  As redes neurais do Fotos para PDF também: os modelos são arquivos do próprio app e rodam no aparelho.
 - Ao tirar a senha, o arquivo novo sai sem criptografia: guarde-o com o mesmo cuidado do original.
 
 ## Versões
+- **v6.3.0** — **Fotos para PDF desentorta o papel, como o CamScanner.** Papel na mão, dobrado ou curvado não fica plano, e endireitar só pelos 4 cantos deixava as linhas do texto tortas (e um pedaço da pasta na borda). Agora a foto passa pela **UVDoc**, uma rede feita para isso (código aberto, MIT), que aplana a folha; depois a folha é achada de novo na foto aplanada, onde ela é um retângulo — numa pilha de papéis, o contorno torto que misturava a folha da frente com a de trás não ganha mais. A página final sai da foto em alta, com o texto reto. *Borda limpa:* o que sobra de fora da folha colado na borda (pasta azul, folha de trás, fio da mesa) vira branco. *Tamanho:* as redes (~22 MB) baixam no primeiro uso do Fotos para PDF e ficam guardadas no aparelho; cada foto leva uns 2 a 4 segundos. Sem elas (iPhone antigo), o app faz como antes.
 - **v6.2.0** — **Fotos para PDF com rede neural: a folha sai reta, em A4, como de scanner.** *Onde está a folha:* uma rede treinada com fotos reais de documentos (DocCornerNet, roda no próprio aparelho, nada é enviado) acha a folha em duas passadas; o detector de bordas confere e, se discordarem, a rede olha de perto onde as bordas acharam. Depois, cada lado é encaixado na borda da foto com precisão de fração de pixel (reta robusta: ignora dedo, pauta de caderno e canto dobrado; papel curvado usa a reta perto de cada canto). Acerta perspectiva forte, mesa bagunçada, outra folha do lado, dedos segurando, pouca luz, foto tremida, reflexo, branco no branco, cartão e folha sobre caderno (23 fotos com gabarito, todas a menos de 1,2%). *Reta e em A4:* folha perto de A4 (ou Carta) sai com a proporção exata do papel e enche a página. *Em pé:* foto tirada de lado sai em pé (pelo sentido das linhas do texto; na dúvida, não gira). *Escaneado:* foto com pouca luz não vira chuvisco (o granulado é alisado sem borrar a letra). O botão **Automático** da conferência usa o mesmo motor.
 - **v6.1.3** — **nunca mais tela vazia.** Se o app não aparecer em 6 segundos ou uma tela quebrar, aparece um aviso com o motivo e o botão **Limpar e abrir de novo**, que apaga o que o app guardou no aparelho (não os seus arquivos) e abre a versão atual.
 - **v6.1.2** — **sem tela em branco depois de publicar.** Logo depois de uma publicação, o GitHub ainda entrega a página antiga por alguns minutos, e ela apontava para arquivos que já tinham sido trocados: tela em branco. Agora cada publicação mantém no ar os arquivos da versão anterior, e, se mesmo assim um arquivo não carregar, a página se recarrega uma vez pedindo a versão atual.
@@ -116,6 +123,7 @@ npm run e2e        # testes de ponta a ponta no dist/ (relatório em relatorio-e
 - **v1.0.0** — **primeira versão (PWA).** Tirar senha (qpdf, mantém o texto), Juntar PDFs e PDF para Word (texto editável ou visual idêntico), instalável no iPhone e funcionando sem internet.
 
 ## Decisões de design
+- **UVDoc para aplanar a folha (03/12/2026).** Na foto real do Caio (declaração na mão, sobre uma pasta e outra folha), o CamScanner saiu com o texto reto e o Papelada, torto. Comparados: seguir as bordas curvas e interpolar (malha de Coons) + alinhar pelas linhas do texto (testado: melhora pouco e erra quando a borda é de outra folha) e a UVDoc (rede treinada para aplanar documentos; texto reto na mesma foto). Escolhida a UVDoc, com pesos em 8 bits (8 MB, diferença de ~0,3% na grade). Ela olha só a região da folha (achada antes), onde funciona melhor; a proporção de verdade vem dos cantos levados de volta à foto original.
 - **Rede neural no aparelho para achar a folha (03/12/2026).** O detector só de bordas errava em fotos reais (folha sobre caderno, outra folha do lado, papel quase da cor da mesa). Comparados: OpenCV.js (~10 MB, mesmo método de bordas), DocAligner (modelo bom, mas os pesos só saem do Google Drive) e DocCornerNet LEAN via `scanic-ml` (MIT, 1,9 MB + runtime de 1,5 MB, no npm). Escolhido o DocCornerNet: vai junto no app e roda no worker; o detector de bordas continua como conferência e como plano B (aparelho sem WebAssembly SIMD).
 - **Scanner de verdade no Fotos para PDF (03/12/2026).** Referências: Adobe Scan, Microsoft Lens e o scanner do Notas. Exemplo antes da foto, câmera direta, conferir o recorte de cada foto nova e resultado "de impressora". A detecção é medida num banco de fotos difíceis com gabarito (`src/lib/deteccao.test.ts`): mudança no motor só entra se continuar acertando todas. Sem OpenCV (~10 MB): o motor é próprio, pequeno e testado.
 - **Sem cascata de entrada (03/12/2026).** Listas que aparecem item por item passam a impressão de que o app está carregando. A tela abre pronta; animação só para o que responde a um toque (abrir tela, janela, bolha da barra).

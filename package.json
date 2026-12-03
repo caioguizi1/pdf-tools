@@ -1,7 +1,7 @@
 {
   "name": "papelada",
   "private": true,
-  "version": "6.2.0",
+  "version": "6.3.0",
   "type": "module",
   "description": "Papelada — ferramentas de PDF pessoais (PWA): tudo roda no aparelho, nada é enviado.",
   "scripts": {
@@ -18,11 +18,11 @@
     "fflate": "^0.8.3",
     "lucide-react": "^1.78.0",
     "motion": "^14.14.0",
+    "onnxruntime-web": "1.23.2",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^5.7.284",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "scanic": "1.8.0",
     "scanic-ml": "0.2.0",
     "zustand": "^5.1.0"
   },

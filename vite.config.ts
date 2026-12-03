@@ -9,8 +9,8 @@ export default defineConfig({
   base: '/pdf-tools/',
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   worker: { format: 'es' },
-  // ONNX Runtime mínimo que vem com o scanic (só os operadores da rede de cantos; ~50 KB de JS)
-  resolve: { alias: { 'ort-minimo': fileURLToPath(new URL('./node_modules/scanic/dist/scanic-ort.wasm.min.js', import.meta.url)) } },
+  // arquivos do ONNX Runtime Web (o .wasm) sem passar pelo "exports" do pacote
+  resolve: { alias: { '@ortdist': fileURLToPath(new URL('./node_modules/onnxruntime-web/dist', import.meta.url)) } },
   plugins: [
     react(),
     {
@@ -37,7 +37,14 @@ export default defineConfig({
         ],
       },
       // tudo guardado no aparelho na 1ª visita: os motores de PDF (pdf.js, qpdf) e a rede de cantos funcionam sem internet
-      workbox: { globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest,woff2,wasm,ort}'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 },
+      // as redes do Fotos para PDF (~22 MB: runtime + modelos) ficam fora da instalação: baixam no 1º uso e
+      // ficam guardadas (CacheFirst; os nomes têm hash, então versão nova = arquivo novo)
+      workbox: {
+        globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest,woff2,wasm}'],
+        globIgnores: ['**/ort-wasm-*.wasm'],
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        runtimeCaching: [{ urlPattern: /\/assets\/.*\.(?:wasm|onnx|ort)$/, handler: 'CacheFirst', options: { cacheName: 'papelada-redes', expiration: { maxEntries: 12 } } }],
+      },
     }),
   ],
   test: { environment: 'node', include: ['src/**/*.test.ts'], testTimeout: 20000 }, // e2e/ é do Playwright (npm run e2e)

@@ -263,7 +263,7 @@ export interface Deteccao {
  * dica: cantos da rede neural (ml.ts), normalizados. confirmada: a rede, olhando só em volta do que as bordas
  * acharam, viu uma folha ali também (então, se as bordas forem mais nítidas, ficam elas).
  */
-export function detectarDetalhe(d: Px, w: number, h: number, dica?: Quad | null, confirmada = false): Deteccao | null {
+export function detectarDetalhe(d: Px, w: number, h: number, dica?: Quad | null, confirmada = false, retangular = false): Deteccao | null {
   const L = luminancia(d, w, h);
   const G = gradiente(L, w, h);
   const cands: Quad[] = [];
@@ -291,6 +291,7 @@ export function detectarDetalhe(d: Px, w: number, h: number, dica?: Quad | null,
   }
   const nota = (q: Quad) => pontuar(L, w, h, q) * (0.85 + 0.15 * uniforme(L, w, h, q));
   av.sort((a, b) => b.s - a.s);
+  if (retangular) return escolherRetangulo(av, nota, L, w, h, dica ?? null);
   av = av.slice(0, 6).map(({ q }) => { const r = refinar(L, w, h, q); return { q: r, s: nota(r) } });
   av.sort((a, b) => b.s - a.s);
   let cl: Av | null = av[0] ?? null;
@@ -313,6 +314,42 @@ export function detectarDetalhe(d: Px, w: number, h: number, dica?: Quad | null,
   else return null; // nenhuma borda convincente: melhor pedir para marcar à mão
   const norm = (qq: Quad) => order(qq.map(([x, y]) => [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))] as Pt));
   return { q: norm(best.q), fonte, nota: best.s, notaMl, notaBordas: cl?.s, divergiu, bordas: cl ? norm(cl.q) : undefined };
+}
+
+/**
+ * Na foto já aplanada pela UVDoc, a folha é um retângulo quase alinhado com a foto. Entre contornos diferentes
+ * (não 8 cópias do mesmo) e o que a rede viu, ganha o de borda mais nítida que também seja retângulo e
+ * alinhado; numa pilha de papéis, o contorno torto que mistura a folha da frente com a de trás perde.
+ */
+function escolherRetangulo(av: { q: Quad; s: number }[], nota: (q: Quad) => number, L: Float32Array, w: number, h: number, dica: Quad | null): Deteccao | null {
+  const D = Math.hypot(w, h), dq = (a: Quad, b: Quad) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]))) / D;
+  const qd = dica ? order(dica.map(([x, y]) => [x * w, y * h] as Pt)) : null;
+  const lista: Quad[] = [];
+  for (const c of av) { if (lista.length >= 12) break; if (area(c.q) <= w * h * 0.97 && lista.every((e) => dq(e, c.q) > 0.025)) lista.push(c.q); }
+  if (qd) for (const c of av) if (dq(c.q, qd) < 0.1 && lista.every((e) => dq(e, c.q) > 0.012)) { lista.push(c.q); if (lista.length > 20) break; }
+  const cands = lista.map((q) => refinar(L, w, h, q));
+  if (qd) { cands.push(qd); if (convexo(qd)) cands.push(refinar(L, w, h, qd)); }
+  const ret = (q: Quad) => {
+    let pior = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4];
+      const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+      const ang = Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]))))) * 180 / Math.PI;
+      pior = Math.max(pior, Math.abs(ang - 90));
+      const dx = c[0] - b[0], dy = c[1] - b[1], incl = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI) % 90;
+      pior = Math.max(pior, Math.min(incl, 90 - incl));
+    }
+    return Math.exp(-pior / 6);
+  };
+  let best: { q: Quad; s: number; f: number; ml: boolean } | null = null;
+  for (const q of cands) {
+    const s = nota(q), f = s * ret(q) * (qd ? 0.6 + 0.4 * Math.exp(-dq(q, qd) / 0.05) : 1);
+    if (typeof process !== 'undefined' && process.env?.RET_DEBUG) console.log('cand f', f.toFixed(3), 's', s.toFixed(3), 'ret', ret(q).toFixed(2), JSON.stringify(q.map(([x, y]) => [+(x / w).toFixed(3), +(y / h).toFixed(3)])));
+    if (!best || f > best.f) best = { q, s, f, ml: !!qd && dq(q, qd) < 0.02 };
+  }
+  if (!best || best.f < 0.05) return qd ? { q: order(qd.map(([x, y]) => [x / w, y / h] as Pt)), fonte: 'ml', nota: 0 } : null;
+  const norm = (qq: Quad) => order(qq.map(([x, y]) => [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))] as Pt));
+  return { q: norm(best.q), fonte: best.ml ? 'ml' : 'bordas', nota: best.s };
 }
 
 /** Luminância suavizada (tira ruído e textura fina). */
@@ -583,9 +620,12 @@ export function formatoPadrao(r: number) {
   const f = Math.abs(v / CARTA - 1) < 0.03 ? CARTA : Math.abs(v / A4 - 1) < 0.06 ? A4 : v;
   return deitada ? 1 / f : f;
 }
-export function outSize(quad: Quad, W: number, H: number, cap: number): [number, number] {
+/** A proporção acompanha o giro da página (de lado, largura e altura trocam). */
+export const propGirada = (prop: number | null | undefined, giro: number) => (prop ? (Math.round(giro / 90) % 2 ? 1 / prop : prop) : null);
+/** prop: proporção da folha já sabida (largura ÷ altura, na ordem dos cantos); senão, medida pela perspectiva. */
+export function outSize(quad: Quad, W: number, H: number, cap: number, prop?: number | null): [number, number] {
   const P = quad.map(([x, y]) => [x * W, y * H] as Pt), L = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const r = isFull(quad) ? aspect(quad, W, H) : formatoPadrao(aspect(quad, W, H)); // foto inteira fica como é
+  const r = prop ? formatoPadrao(prop) : isFull(quad) ? aspect(quad, W, H) : formatoPadrao(aspect(quad, W, H)); // foto inteira fica como é
   let h = Math.max(L(P[0], P[3]), L(P[1], P[2])), w = h * r; // mantém a resolução do lado maior
   const wMax = Math.max(L(P[0], P[1]), L(P[3], P[2]));
   if (w < wMax * 0.98) { w = wMax; h = w / r; }
@@ -806,32 +846,23 @@ function desgranular(o: Px, w: number, h: number) {
 }
 
 /**
- * Tira a faixa escura que sobra colada na borda da página (um fio de mesa ou a sombra da borda da folha),
- * como o "remover bordas" dos scanners: em cada lado, as linhas/colunas mais de fora que são quase todas
- * escuras viram papel. Só olha até 2% para dentro, então texto e conteúdo de verdade não são tocados.
+ * Tira o que sobrou de fora da folha colado na borda da página (fio de mesa, sombra da borda, um canto da pasta
+ * ou da folha de trás), como o "remover bordas" dos scanners: a partir da beira, segue por tudo o que não é
+ * papel (escuro ou bem colorido) dentro de uma faixa de 3% e pinta de branco. Só o que encosta na beira e é
+ * contínuo com ela; texto e conteúdo da folha, que ficam mais para dentro, não são tocados.
  */
 function limparBordas(o: Px, w: number, h: number) {
-  const lim = (n: number) => Math.max(3, Math.round(n * 0.02));
-  const escura = (x0: number, y0: number, dx: number, dy: number, n: number) => {
-    let e = 0;
-    for (let k = 0; k < n; k++) { const p = ((y0 + dy * k) * w + (x0 + dx * k)) * 4; if (o[p] + o[p + 1] + o[p + 2] < 3 * 170) e++; }
-    return e / n > 0.3;
-  };
-  const branca = (x0: number, y0: number, dx: number, dy: number, n: number) => {
-    for (let k = 0; k < n; k++) { const p = ((y0 + dy * k) * w + (x0 + dx * k)) * 4; o[p] = o[p + 1] = o[p + 2] = 255; }
-  };
-  // de fora para dentro: limpa enquanto a linha for escura (e mais uma, a da transição)
-  for (const lado of [0, 1, 2, 3]) {
-    const m = lado < 2 ? lim(h) : lim(w);
-    let ultima = -1;
-    for (let i = 0; i < m; i++) {
-      const [x0, y0, dx, dy, n] = lado === 0 ? [0, i, 1, 0, w] : lado === 1 ? [0, h - 1 - i, 1, 0, w] : lado === 2 ? [i, 0, 0, 1, h] : [w - 1 - i, 0, 0, 1, h];
-      if (escura(x0, y0, dx, dy, n)) ultima = i;
-    }
-    for (let i = 0; i <= Math.min(m - 1, ultima + 1) && ultima >= 0; i++) {
-      const [x0, y0, dx, dy, n] = lado === 0 ? [0, i, 1, 0, w] : lado === 1 ? [0, h - 1 - i, 1, 0, w] : lado === 2 ? [i, 0, 0, 1, h] : [w - 1 - i, 0, 0, 1, h];
-      branca(x0, y0, dx, dy, n);
-    }
+  const mx = Math.max(3, Math.round(w * 0.03)), my = Math.max(3, Math.round(h * 0.03));
+  const naFaixa = (x: number, y: number) => x < mx || y < my || x >= w - mx || y >= h - my;
+  const naoPapel = (i: number) => { const p = i * 4, r = o[p], g = o[p + 1], b = o[p + 2], mxc = Math.max(r, g, b), mnc = Math.min(r, g, b); return r + g + b < 3 * 200 || mxc - mnc > 40; };
+  const visto = new Uint8Array(w * h), fila: number[] = [];
+  const entrar = (x: number, y: number) => { const i = y * w + x; if (!visto[i] && naoPapel(i)) { visto[i] = 1; fila.push(i); } };
+  for (let x = 0; x < w; x++) { entrar(x, 0); entrar(x, h - 1); }
+  for (let y = 0; y < h; y++) { entrar(0, y); entrar(w - 1, y); }
+  while (fila.length) {
+    const i = fila.pop()!, x = i % w, y = (i / w) | 0, p = i * 4;
+    o[p] = o[p + 1] = o[p + 2] = 255;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h && naFaixa(xx, yy)) entrar(xx, yy); }
   }
 }
 
@@ -887,4 +918,69 @@ export function orientarTexto(d: Px, w: number, h: number): 0 | 90 | 180 | 270 {
   if (!deitado) return comecoNoInicio === false ? 180 : 0;
   // deitado: as linhas correm na vertical; "ini" é em cima. Começando em cima, o topo da página está à direita → gira 270
   return comecoNoInicio === false ? 90 : comecoNoInicio === true ? 270 : 0;
+}
+
+/**
+ * Na foto aplanada (UVDoc), a folha é quase um retângulo alinhado com a foto. Para cada lado do contorno que a
+ * rede viu, procura (±8% da diagonal, inclinação até ±3°) a reta de borda de papel mais apoiada: degrau de luz
+ * contínuo no mesmo sentido ao longo do lado (letra e pauta fina não passam no teste do degrau). A folha da
+ * frente numa pilha tem as 4 bordas inteiras; a de trás aparece só aos pedaços.
+ */
+export let ANG_RETO = 0;
+export const definirAngReto = (v: number) => { ANG_RETO = v; };
+export function ladosRetos(d: Px, w: number, h: number, q0: Quad): Quad {
+  const L0 = new Float32Array(w * h);
+  for (let i = 0, p = 0; i < L0.length; i++, p += 4) L0[i] = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+  const L = blur(L0, w, h);
+  const at = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x > w - 1.001 || y > h - 1.001) return NaN;
+    const ix = x | 0, iy = y | 0, fx = x - ix, fy = y - iy, i = iy * w + ix;
+    return L[i] * (1 - fx) * (1 - fy) + L[i + 1] * fx * (1 - fy) + L[i + w] * (1 - fx) * fy + L[i + w + 1] * fx * fy;
+  };
+  const P = order(q0).map(([x, y]) => [x * w, y * h] as Pt), D = Math.hypot(w, h), R = D * 0.08;
+  const cx = P.reduce((s, p) => s + p[0], 0) / 4, cy = P.reduce((s, p) => s + p[1], 0) / 4;
+  type Reta = { px: number; py: number; dx: number; dy: number };
+  const retas: Reta[] = [];
+  for (let k = 0; k < 4; k++) {
+    const a = P[k], b = P[(k + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+    let nx = -uy, ny = ux;
+    if ((cx - (a[0] + b[0]) / 2) * nx + (cy - (a[1] + b[1]) / 2) * ny > 0) { nx = -nx; ny = -ny; }
+    // direção do lado "reta" na foto aplanada: o eixo mais perto (horizontal ou vertical)
+    const horiz = Math.abs(ux) > Math.abs(uy);
+    const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let melhor = { nota: -1, off: 0, ang: 0 };
+    const N = 48;
+    for (let angD = -ANG_RETO; angD <= ANG_RETO + 1e-9; angD += 0.25) {
+      const ang = (angD * Math.PI) / 180;
+      const base = horiz ? [Math.sign(ux) || 1, 0] : [0, Math.sign(uy) || 1];
+      const dx = base[0] * Math.cos(ang) - base[1] * Math.sin(ang), dy = base[0] * Math.sin(ang) + base[1] * Math.cos(ang);
+      let mx = -dy, my = dx; if (mx * nx + my * ny < 0) { mx = -mx; my = -my; } // normal para fora
+      for (let off = -R; off <= R; off += 1) {
+        let pos = 0, neg = 0, forca = 0;
+        for (let i = 0; i < N; i++) {
+          const t = -0.42 + (0.84 * i) / (N - 1), x = mid[0] + dx * t * len + mx * off, y = mid[1] + dy * t * len + my * off;
+          const v1 = at(x - mx * 1.5, y - my * 1.5) - at(x + mx * 1.5, y + my * 1.5), v2 = at(x - mx * 5, y - my * 5) - at(x + mx * 5, y + my * 5);
+          if (Number.isNaN(v1) || Number.isNaN(v2) || Math.sign(v1) !== Math.sign(v2)) continue;
+          const v = Math.min(Math.abs(v1), Math.abs(v2)); if (v < 8) continue;
+          if (v1 > 0) pos++; else neg++; forca += Math.min(v, 40);
+        }
+        const n = Math.max(pos, neg), nota = (n / N) * (Math.max(pos, neg) / Math.max(1, pos + neg)) * Math.exp(-Math.abs(off) / (D * 0.06)) * (1 + forca / (N * 40) * 0.2);
+        if (nota > melhor.nota) melhor = { nota, off, ang };
+      }
+    }
+    const base = horiz ? [Math.sign(ux) || 1, 0] : [0, Math.sign(uy) || 1];
+    const dx = base[0] * Math.cos(melhor.ang) - base[1] * Math.sin(melhor.ang), dy = base[0] * Math.sin(melhor.ang) + base[1] * Math.cos(melhor.ang);
+    let mx = -dy, my = dx; if (mx * nx + my * ny < 0) { mx = -mx; my = -my; }
+    retas.push(melhor.nota > 0.35 ? { px: mid[0] + mx * melhor.off, py: mid[1] + my * melhor.off, dx, dy } : { px: a[0], py: a[1], dx: b[0] - a[0], dy: b[1] - a[1] });
+  }
+  const out: Pt[] = [];
+  for (let k = 0; k < 4; k++) {
+    const r1 = retas[(k + 3) % 4], r2 = retas[k], det = r1.dx * r2.dy - r1.dy * r2.dx;
+    if (Math.abs(det) < 1e-9) { out.push(P[k]); continue; }
+    const u = ((r2.px - r1.px) * r2.dy - (r2.py - r1.py) * r2.dx) / det, x = r1.px + r1.dx * u, y = r1.py + r1.dy * u;
+    out.push(Math.hypot(x - P[k][0], y - P[k][1]) < D * 0.12 ? [x, y] : P[k]);
+  }
+  if (!convexo(out as Quad)) return q0;
+  return order(out.map(([x, y]) => [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))] as Pt) as Quad);
 }
