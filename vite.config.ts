@@ -10,6 +10,12 @@ export default defineConfig({
   worker: { format: 'es' },
   plugins: [
     react(),
+    {
+      // version.json (fora do cache offline): o app pergunta à rede se há versão nova (src/lib/atualizar.ts)
+      name: 'papelada-versao',
+      generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ versao: pkg.version }) }); },
+      transformIndexHtml: (html: string) => html.replace('<html lang="pt-BR">', `<html lang="pt-BR" data-versao="${pkg.version}">`),
+    },
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon-180.png'],

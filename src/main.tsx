@@ -5,6 +5,7 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { aplicarTema } from './lib/prefs';
 import { preaquecer } from './lib/motores';
+import { procurarAtualizacao } from './lib/atualizar';
 import { toast } from './store';
 import './styles.css';
 
@@ -16,8 +17,9 @@ registerSW({ immediate: true, onRegisteredSW: (_url, r) => { registro = r; } });
 // limpa o cache offline da v5 (antes do React), que o service worker novo não conhece
 if ('caches' in window) caches.keys().then((ks) => ks.filter((k) => k.startsWith('pdf-v')).forEach((k) => caches.delete(k))).catch(() => {});
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') registro?.update().catch(() => { /* sem internet: segue com a versão atual */ });
+  if (document.visibilityState === 'visible') procurarAtualizacao(registro, toast);
 });
+setTimeout(() => procurarAtualizacao(registro, toast), 1500); // ao abrir
 try {
   const antes = localStorage.getItem('pdf.versao');
   localStorage.setItem('pdf.versao', __APP_VERSION__);

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { contarPaginas, encState, miniaturaDe } from '../lib/motores';
 import { acoesPara, ferramenta, fmtSize, paginas, plural, type IdFerramenta, type PrefInicio } from '../lib/nucleo';
 import { getInicio, icones, inicioPadrao, salvarInicio, tema, useInicio } from '../lib/prefs';
-import { closeSheet, ir, irCom, openSheet, voltar } from '../store';
+import { closeSheet, ir, irCom, openSheet, toast, voltar } from '../store';
+import { procurarAtualizacao } from '../lib/atualizar';
 import { Button, Segmented } from '../ui/Controls';
 import { FerramentaIco, Ico } from '../ui/Ico';
 
@@ -160,6 +161,10 @@ export function Ajustes() {
         </div>
       </div>
       <div className="footnote" id="ver">Papelada · v{__APP_VERSION__}</div>
+      <Button kind="link" id="buscar-versao" onClick={async () => {
+        const r = await procurarAtualizacao(await navigator.serviceWorker?.getRegistration?.(), toast);
+        if (r === 'em-dia') toast('Você já está na versão mais nova');
+      }}>Procurar atualização</Button>
     </>
   );
 }

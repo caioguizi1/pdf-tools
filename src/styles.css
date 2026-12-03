@@ -81,6 +81,7 @@ h2 { font-size: 19px; font-weight: 650; letter-spacing: -0.02em; margin: 28px 2p
 .lab { font-size: 13px; color: var(--mut); margin: 16px 2px 8px; font-weight: 550 }
 .opts > .lab:first-child { margin-top: 0 }
 .footnote { color: var(--dim); font-size: 12px; text-align: center; margin-top: 26px }
+#buscar-versao { font-size: 14px; padding: 6px; margin-top: 2px; color: var(--acc-hi) }
 .empty { text-align: center; color: var(--mut); padding: 18px 20px 6px; font-size: 14px }
 
 /* troca de tela: ir desliza da direita, voltar da esquerda (só depois da 1ª troca) */
