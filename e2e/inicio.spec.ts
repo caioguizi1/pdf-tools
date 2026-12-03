@@ -7,6 +7,18 @@ const FERRAMENTAS = ['Fotos para PDF', 'Tirar senha', 'Juntar PDFs', 'Organizar 
 const TELAS = ['unlock', 'protect', 'merge', 'organize', 'compress', 'watermark', 'word', 'images', 'settings', 'edit'];
 
 test.describe('Início, aparência e versão', () => {
+  test('abrir Ajustes (e voltar) logo depois de abrir o app: a tela chega pronta, sem nada se mexendo @safari', async ({ page }) => {
+    await abrir(page, '', { tema: 'escuro' });
+    const mexendo = (sel: string) => page.evaluate((s) => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest?.(s))
+      .map((a) => ((a as CSSAnimation).animationName || (a as CSSTransition).transitionProperty) + ' em ' + ((a.effect as KeyframeEffect).target as Element).className), sel);
+    await page.locator('#tab-set').click();
+    await expect(page.locator('#v-settings')).toBeVisible();
+    expect(await mexendo('#v-settings')).toEqual([]);
+    await page.locator('#tab-home').click();
+    await expect(page.locator('#v-home')).toBeVisible();
+    expect(await mexendo('#v-home')).toEqual([]);
+  });
+
   test('ao abrir, o início já aparece pronto: nada anima, nada é montado na frente do usuário', async ({ page }) => {
     await abrir(page);
     await expect(page.locator('#h-list .item').first()).toBeVisible();

@@ -1,5 +1,5 @@
 import { m } from 'motion/react';
-import { memo, useEffect, useRef, useState, type ComponentType } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { Fotos } from './ferramentas/Fotos';
 import { Juntar, MarcaDagua, Organizar } from './ferramentas/Paginas';
 import { ColocarSenha, Comprimir, ParaWord, TirarSenha } from './ferramentas/Simples';
@@ -32,11 +32,21 @@ export default function App() {
   const [visitadas, setVisitadas] = useState<Set<IdFerramenta>>(() => new Set(FERRAMENTAS.map((f) => f.id).filter((id) => id === rota)));
   useEffect(() => { if (!ehAba(rota) && rota !== 'edit') setVisitadas((v) => (v.has(rota) ? v : new Set(v).add(rota))); }, [rota]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [rota]);
+  // Tela que acabou de aparecer chega pronta: sem transições de estado (pílula do segmentado, chaves, campos)
+  // "andando" para o lugar no 1º quadro — no Safari elas disparavam e parecia que a lista estava carregando.
+  const appRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = appRef.current!;
+    el.dataset.quieto = '';
+    let r2 = 0;
+    const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => { delete el.dataset.quieto; }); });
+    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
+  }, [rota]);
   // trocar de aba é instantâneo (como no iOS); deslizar é só para entrar e sair de uma tela
   const entreAbas = anterior != null && ehAba(anterior) && ehAba(rota);
   const dir = ehVolta(anterior, rota) ? 'dir-b' : 'dir-f';
   return (
-    <div id="app" className={`${dir}${anterior && !entreAbas ? ' trocou' : ''}`} data-rota={rota}>
+    <div id="app" ref={appRef} className={`${dir}${anterior && !entreAbas ? ' trocou' : ''}`} data-rota={rota}>
       <main>
         <section className="view screen" id="v-home" hidden={rota !== 'home'}><Inicio /></section>
         <section className="view screen" id="v-settings" hidden={rota !== 'settings'}><Ajustes /></section>
