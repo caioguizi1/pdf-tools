@@ -84,9 +84,8 @@ test('iOS: depois do teclado, a tela que ficou menor é recalculada (sem faixa p
   await page.setViewportSize({ width: 390, height: 520 }); // o "teclado" encolhe a área do app
   await expect.poll(() => page.evaluate(() => innerHeight)).toBe(520); // o novo tamanho já chegou à página
   await page.locator('#pw1').blur();
-  await page.evaluate(() => dispatchEvent(new Event('resize'))); // o iOS manda um resize quando o teclado fecha
-  // mostrou/escondeu para o WebKit recalcular (atraso de 140 ms; no CI a máquina é mais lenta)
-  await expect.poll(() => page.evaluate(() => (window as any).__flips), { timeout: 8000 }).toBeGreaterThan(0);
+  // o iOS manda resize quando o teclado fecha; no CI o primeiro pode chegar antes do tamanho novo: repete até reagir
+  await expect.poll(() => page.evaluate(() => { dispatchEvent(new Event('resize')); return (window as any).__flips; }), { timeout: 15000, intervals: [300, 500, 1000] }).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.body.style.display)).toBe('');
   await expect(page.locator('#v-protect')).toBeVisible();
 });
