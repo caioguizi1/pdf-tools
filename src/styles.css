@@ -281,6 +281,9 @@ button.item:active { background: var(--card2) }
 .okc { width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); display: grid; place-items: center; flex: none }
 .ver { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 99px; background: var(--card2); border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--acc-hi); flex: none }
 .ver .ic-l { margin: 0 }
+.arqs { display: grid; gap: 8px; margin-top: 12px }
+.arq { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line) }
+.arq .pv .thumb { width: 36px; height: 46px }
 .acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px }
 .acts .btn { padding: 13px 10px; font-size: 15.5px; border-radius: 15px }
 

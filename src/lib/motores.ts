@@ -163,6 +163,15 @@ export async function compartilhar(name: string, bytes: Uint8Array) {
   try { await navigator.share({ files: [new File([bytes as BlobPart], name, { type: mimeDe(name) })] }); return true; }
   catch (e) { return (e as Error)?.name === 'AbortError'; }
 }
+const arquivosDe = (v: { nome: string; bytes: Uint8Array }[]) => v.map((a) => new File([a.bytes as BlobPart], a.nome, { type: mimeDe(a.nome) }));
+export function podeCompartilharVarios(v: { nome: string; bytes: Uint8Array }[]) {
+  try { return !!(navigator.canShare && navigator.canShare({ files: arquivosDe(v) })); } catch { return false; }
+}
+/** Vários arquivos de uma vez (no iPhone: Salvar em Arquivos com todos, ou enviar todos). */
+export async function compartilharVarios(v: { nome: string; bytes: Uint8Array }[]) {
+  try { await navigator.share({ files: arquivosDe(v) }); return true; }
+  catch (e) { return (e as Error)?.name === 'AbortError'; }
+}
 export function baixar(name: string, bytes: Uint8Array) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mimeDe(name) }));

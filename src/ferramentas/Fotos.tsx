@@ -65,6 +65,8 @@ export function Fotos({ ativa }: { ativa: boolean }) {
   const filtroRef = useRef(filtro); filtroRef.current = filtro;
   const [tam, setTam] = useState<'a4' | 'foto'>('a4');
   const [margem, setMargem] = useState<'0' | '20' | '48'>('0');
+  const [arquivos, setArquivosS] = useState<'um' | 'varios'>('um');
+  const setArquivos = (v: 'um' | 'varios') => { setArquivosS(v); f.setRes(null); };
   const [nome, setNome] = useState('documento');
   // fotos para conferir o recorte, em ordem (cada foto nova entra aqui; tocar numa página também)
   const [fila, setFila] = useState<number[]>([]);
@@ -127,26 +129,40 @@ export function Fotos({ ativa }: { ativa: boolean }) {
     f.setRes(null);
     try {
       const { PDFDocument } = await pdfLib();
-      const out = await PDFDocument.create(), mg = +margem;
-      for (let i = 0; i < itens.length; i++) {
-        const it = itens[i];
+      const mg = +margem, base = cleanName(nome, 'documento');
+      // uma página (foto já preparada) num documento: A4 ou do tamanho do recorte, a imagem inteira na página
+      const porPagina = async (doc: Awaited<ReturnType<typeof PDFDocument.create>>, it: Foto, i: number) => {
         if (!(it.job?.pronto && it.job.chave === chave(it))) { f.setStatus(`Preparando a página ${i + 1} de ${itens.length}…`); f.setProg(i / itens.length); }
         const { jpg, w: W, h: H } = (await preparar(it))!;
-        const img = await out.embedJpg(jpg);
+        const img = await doc.embedJpg(jpg);
         let pw: number, ph: number;
         if (tam === 'a4') [pw, ph] = W > H ? [A4[1], A4[0]] : A4;
         else { const k = 842 / Math.max(W, H); pw = W * k + 2 * mg; ph = H * k + 2 * mg; }
         const aw = pw - 2 * mg, ah = ph - 2 * mg, s = Math.min(aw / W, ah / H), dw = W * s, dh = H * s;
-        out.addPage([pw, ph]).drawImage(img, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
+        doc.addPage([pw, ph]).drawImage(img, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
+      };
+      if (arquivos === 'varios' && itens.length > 1) {
+        // um PDF por foto (lote): nome-1.pdf, nome-2.pdf…
+        const varios: { nome: string; bytes: Uint8Array }[] = [];
+        for (let i = 0; i < itens.length; i++) {
+          const doc = await PDFDocument.create();
+          await porPagina(doc, itens[i], i);
+          varios.push({ nome: `${base}-${i + 1}.pdf`, bytes: await doc.save() });
+        }
+        f.setStatus('');
+        f.setRes({ nome: `${base}-1.pdf`, bytes: varios[0].bytes, meta: plural(varios.length, 'arquivo', 'arquivos'), varios });
+        return;
       }
+      const out = await PDFDocument.create();
+      for (let i = 0; i < itens.length; i++) await porPagina(out, itens[i], i);
       const bytes = await out.save();
       f.setStatus('');
-      f.setRes({ nome: cleanName(nome, 'documento') + '.pdf', bytes, meta: paginas(itens.length) });
+      f.setRes({ nome: base + '.pdf', bytes, meta: paginas(itens.length) });
     } finally { f.setProg(null); }
   });
 
   return (
-    <TelaFerramenta id="images" ativa={ativa} barra={<><span className="ainfo" id="a-images">{info}</span><Button id="go-images" disabled={!n || !itens.every((x) => x.prev) || f.ocupado} onClick={criar}><Ico n="images" />Criar PDF</Button></>}>
+    <TelaFerramenta id="images" ativa={ativa} barra={<><span className="ainfo" id="a-images">{info}</span><Button id="go-images" disabled={!n || !itens.every((x) => x.prev) || f.ocupado} onClick={criar}><Ico n="images" />{arquivos === 'varios' && n > 1 ? `Criar ${n} PDFs` : 'Criar PDF'}</Button></>}>
       {!n && <ComoFunciona ex={exemplo} filtro={filtro} onFotos={(fs) => f.rodar(() => abrir(fs))} />}
       {n > 0 && <>
         <Grade itens={itens} onAbrir={(i) => setFila([itens[i].k])} onRemover={remover} onMover={mover} onFotos={(fs) => f.rodar(() => abrir(fs))} />
@@ -168,6 +184,8 @@ export function Fotos({ ativa }: { ativa: boolean }) {
           <Segmented label="Tamanho" data={{ opt: 'isize' }} value={tam} onChange={setTam} options={[{ v: 'a4', label: 'A4' }, { v: 'foto', label: 'Igual ao recorte' }]} />
           <div className="lab">Margem</div>
           <Segmented label="Margem" data={{ opt: 'imargin' }} value={margem} onChange={setMargem} options={[{ v: '0', label: 'Sem' }, { v: '20', label: 'Pequena' }, { v: '48', label: 'Normal' }]} />
+          <div className="lab">Arquivo</div>
+          <Segmented label="Arquivo" data={{ opt: 'ifiles' }} value={arquivos} onChange={setArquivos} options={[{ v: 'um', label: 'Um PDF com tudo' }, { v: 'varios', label: 'Um PDF por foto' }]} />
           <div className="lab">Nome</div>
           <CampoNome id="name-images" valor={nome} onChange={setNome} />
         </div>

@@ -231,4 +231,29 @@ test.describe('Fotos para PDF', () => {
     const { width, height } = doc.getPage(0).getSize();
     expect(height).toBeGreaterThan(width); // de lado → em pé, pelo mesmo caminho desentortado
   });
+
+  test('lote: "Um PDF por foto" gera um arquivo para cada foto; "Um PDF com tudo" continua juntando', async ({ page }, info) => {
+    const erros = await abrir(page, 'images');
+    await escolher(page, 'images', ['mesa.jpg', 'claro.jpg']);
+    await expect(page.locator('#crop')).toBeVisible({ timeout: 150_000 });
+    await page.click('#c-cancel');
+    await expect(page.locator('#a-images')).toHaveText('2 páginas prontas', { timeout: 150_000 });
+    await page.locator('[data-opt=ifiles] [data-v=varios]').click();
+    await expect(page.locator('#go-images')).toContainText('Criar 2 PDFs');
+    await page.click('#go-images');
+    await expect(page.locator('#r-images')).toHaveAttribute('data-varios', '2', { timeout: 60_000 });
+    await expect(page.locator('#r-images .arq .nm')).toHaveText(['documento-1.pdf', 'documento-2.pdf']);
+    await evidencia(page, info, 'dois PDFs prontos');
+    // cada arquivo abre com 1 página
+    await page.locator('#r-images .arq .ver').first().click();
+    await expect(page.locator('#v-count')).toHaveText('1 página');
+    await page.click('#v-close');
+    // de volta a um só: junta as duas
+    await page.locator('[data-opt=ifiles] [data-v=um]').click();
+    await expect(page.locator('#go-images')).toHaveText(/Criar PDF/);
+    await page.click('#go-images');
+    const doc = await abrirPdf((await baixar(page, 'images')).bytes);
+    expect(doc.getPageCount()).toBe(2);
+    expect(erros).toEqual([]);
+  });
 });

@@ -6,12 +6,12 @@
 import { m } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { mensagemDeErro } from '../lib/abrir';
-import { baixar, compartilhar, miniaturaDe, podeCompartilhar } from '../lib/motores';
+import { baixar, compartilhar, compartilharVarios, miniaturaDe, podeCompartilhar, podeCompartilharVarios } from '../lib/motores';
 import { ferramenta, fmtSize, type IdFerramenta } from '../lib/nucleo';
 import { abrirVisualizador, useUI, voltar } from '../store';
 import { FerramentaIco, Ico, type NomeIcone } from './Ico';
 
-export interface Resultado { nome: string; bytes: Uint8Array; meta?: string }
+export interface Resultado { nome: string; bytes: Uint8Array; meta?: string; /** lote: vários arquivos (um por foto) */ varios?: { nome: string; bytes: Uint8Array }[] }
 export type Status = { msg: string; tipo?: 'bad' | 'ok' };
 
 /** Estado padrão de uma ferramenta: aviso, progresso, resultado e `rodar` (trata o erro). */
@@ -147,6 +147,7 @@ export function ResultadoCartao({ f }: { f: Ferr }) {
   const r = f.res;
   useEffect(() => { if (r) setTimeout(() => ref.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' }), 50); }, [r]);
   if (!r) return <div className="result" id={`r-${f.id}`} hidden />;
+  if (r.varios?.length) return <ResultadoVarios id={f.id} varios={r.varios} onErro={(msg) => f.setStatus(msg, 'bad')} refDiv={ref} />;
   const pdf = /\.pdf$/i.test(r.nome);
   const ver = () => abrirVisualizador(r.nome, r.bytes);
   return (
@@ -158,6 +159,37 @@ export function ResultadoCartao({ f }: { f: Ferr }) {
         {pdf && <button type="button" className="ver" onClick={ver}><Ico n="olho" size={16} />Ver</button>}
       </div>
       <BotoesSalvar nome={r.nome} bytes={r.bytes} onErro={(msg) => f.setStatus(msg, 'bad')} />
+    </m.div>
+  );
+}
+
+/** Vários arquivos prontos (lote): cada um com miniatura, Ver e Baixar; e salvar/enviar todos de uma vez. */
+function ResultadoVarios({ id, varios, onErro, refDiv }: { id: string; varios: { nome: string; bytes: Uint8Array }[]; onErro: (m: string) => void; refDiv: React.RefObject<HTMLDivElement | null> }) {
+  const total = varios.reduce((s, a) => s + a.bytes.length, 0), pode = podeCompartilharVarios(varios);
+  const enviar = async () => { if (!(await compartilharVarios(varios))) onErro('Não deu pra compartilhar. Tente Baixar.'); };
+  const todos = () => varios.forEach((a, i) => setTimeout(() => baixar(a.nome, a.bytes), i * 400));
+  return (
+    <m.div className="result" id={`r-${id}`} ref={refDiv} data-varios={varios.length} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="head">
+        <span className="okc"><Ico n="ok" size={20} /></span>
+        <div className="m"><div className="nm">{varios.length} PDFs prontos</div><div className="meta">{fmtSize(total)} · um por foto</div></div>
+      </div>
+      <div className="arqs">
+        {varios.map((a) => (
+          <div className="arq" key={a.nome}>
+            <button type="button" className="pv" aria-label={`Ver ${a.nome}`} onClick={() => abrirVisualizador(a.nome, a.bytes)}><Miniatura bytes={a.bytes} w={36} /></button>
+            <div className="m"><div className="nm">{a.nome}</div><div className="meta">{fmtSize(a.bytes.length)}</div></div>
+            <button type="button" className="ver" onClick={() => abrirVisualizador(a.nome, a.bytes)}><Ico n="olho" size={16} />Ver</button>
+          </div>
+        ))}
+      </div>
+      <div className="acts">
+        {pode && toque
+          ? [<m.button type="button" key="e" whileTap={{ scale: 0.97 }} className="btn primary" onClick={enviar}><Ico n="compartilhar" />Salvar ou enviar todos</m.button>,
+            <m.button type="button" key="b" whileTap={{ scale: 0.97 }} className="btn ghost" onClick={todos}><Ico n="baixar" />Baixar todos</m.button>]
+          : [<m.button type="button" key="b" whileTap={{ scale: 0.97 }} className="btn primary" onClick={todos}><Ico n="baixar" />Baixar todos</m.button>,
+            ...(pode ? [<m.button type="button" key="e" whileTap={{ scale: 0.97 }} className="btn ghost" onClick={enviar}><Ico n="compartilhar" />Compartilhar todos</m.button>] : [])]}
+      </div>
     </m.div>
   );
 }
